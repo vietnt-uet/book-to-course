@@ -110,7 +110,64 @@ HEADING = re.compile(r"^(#{1,2} .+|(?:chapter|chương|part|phần)\s+[\w.]+.*)$
 SETEXT = re.compile(r"^(?P<t>[^\n#>*-].*)\n(?P<u>=+|-+)[ \t]*$", re.M)
 
 
+TOC_LINE = re.compile(r"^chapter\s+(\d+)[:.]?\s+(.+)$", re.I | re.M)
+BACK_MATTER = re.compile(r"^(conclusion|epilogue|afterword|appendix|glossary)\b.*$", re.I | re.M)
+END_MATTER = re.compile(r"^(index|notes|bibliography|about the author)\s*$", re.I | re.M)
+
+
+def from_toc_text(text: str) -> list[dict] | None:
+    """Text extracted from a PDF/ebook: a contents list "Chapter N Title" near the
+    top, and in the body each chapter opens with a line holding just "N"
+    followed by its title. Locate each start in order; None if it doesn't fit."""
+    toc: dict[int, str] = {}
+    for m in TOC_LINE.finditer(text):
+        n = int(m.group(1))
+        if n not in toc:
+            toc[n] = m.group(2).strip()
+    if len(toc) < 3 or sorted(toc) != list(range(1, len(toc) + 1)):
+        return None
+    lines = text.split("\n")
+    offsets, pos = [], 0
+    for ln in lines:
+        offsets.append(pos)
+        pos += len(ln) + 1
+    starts, i = [], 0
+    for n in sorted(toc):
+        key = re.sub(r"\W+", " ", toc[n]).lower().split()[:3]
+        while i < len(lines) - 1:
+            j = i + 1
+            while j < len(lines) - 1 and not lines[j].strip():
+                j += 1
+            nxt = re.sub(r"\W+", " ", lines[j]).lower().split()[:3]
+            if lines[i].strip() == str(n) and nxt == key:
+                break
+            i += 1
+        else:
+            return None
+        starts.append((n, i))
+        i += 1
+    chapters = []
+    for k, (n, li) in enumerate(starts):
+        begin = offsets[li + 1]
+        end = offsets[starts[k + 1][1]] if k + 1 < len(starts) else len(text)
+        body = text[begin:end]
+        if k + 1 == len(starts):  # last chapter: stop at back matter, keep it as its own chapter
+            back = BACK_MATTER.search(body)
+            stop = END_MATTER.search(body, back.end() if back else 0)
+            tail_end = stop.start() if stop else len(body)
+            if back:
+                chapters.append({"title": f"{n}. {toc[n]}", "text": body[: back.start()].strip()})
+                chapters.append({"title": back.group(0).strip(), "text": body[back.start(): tail_end].strip()})
+                continue
+            body = body[:tail_end]
+        chapters.append({"title": f"{n}. {toc[n]}", "text": body.strip()})
+    return chapters
+
+
 def from_text(text: str, fallback_title: str) -> tuple[str, list[dict]]:
+    toc_chapters = from_toc_text(clean(text))
+    if toc_chapters:
+        return fallback_title, toc_chapters
     # Normalise setext headings ("Title\n=====") to ATX ("# Title").
     text = SETEXT.sub(lambda m: ("# " if m["u"][0] == "=" else "## ") + m["t"].strip(), clean(text))
     marks = list(HEADING.finditer(text))

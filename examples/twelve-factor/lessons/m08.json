@@ -1,0 +1,913 @@
+{
+ "module": "m08",
+ "title": "Disposability: khởi động nhanh, tắt êm, chịu được crash (Factor IX)",
+ "objectives": [
+  "Giải thích vì sao process phải dùng-xong-bỏ (khởi động nhanh, tắt êm) và mối liên hệ với elastic scaling và deploy nhanh.",
+  "Cài đặt xử lý SIGTERM cho web process (ngừng nhận request, hoàn tất request đang chạy) và worker (trả job về queue).",
+  "Thiết kế job idempotent/reentrant để chạy lại an toàn khi worker chết giữa chừng.",
+  "Đánh giá một service theo tiêu chí crash-only: điều gì xảy ra khi process bị kill -9 hoặc node mất điện."
+ ],
+ "sections": [
+  {
+   "title": "Process dùng-xong-bỏ: vì sao quan trọng",
+   "minutes": 20,
+   "blocks": [
+    {
+     "type": "hook",
+     "question": "Mỗi lần team rolling deploy `billing-api`, dashboard lại hiện vài chục request 502, và vài khách hàng nhận **hai** email hoá đơn giống hệt nhau. Code không đổi gì ở phần thanh toán. Chuyện gì đang xảy ra khi pod cũ bị thay?",
+     "text": "Gợi ý: deploy, scale in, node bị thu hồi… đều là lúc process bị **dừng**. Factor IX hỏi: process của bạn có chịu được việc bị dừng bất kỳ lúc nào không?",
+     "generated_example": true
+    },
+    {
+     "type": "text",
+     "concepts": [
+      "disposability"
+     ],
+     "text": "Factor IX: process của app twelve-factor là **disposable** (dùng-xong-bỏ): có thể khởi động hoặc dừng ngay lập tức. Nhờ vậy có:\n\n- **Elastic scaling nhanh**: thêm/bớt process theo tải (nối m06).\n- **Deploy nhanh** thay đổi code hoặc config (nối m04).\n- **Production bền vững** khi process bị chuyển hay chết.\n\nBa yêu cầu cụ thể: **khởi động nhanh**, **tắt êm khi nhận SIGTERM**, và **chịu được cái chết đột ngột**. Điều kiện nền là process stateless (m05): không có gì quý giá chỉ nằm trong RAM của một process.",
+     "source": {
+      "chapter": "10",
+      "excerpt": "meaning they can be started or stopped at a moment's notice."
+     }
+    },
+    {
+     "type": "concept-map",
+     "title": "Bản đồ Factor IX",
+     "concepts": [
+      "disposability",
+      "graceful-shutdown",
+      "reentrant-job",
+      "crash-only-design"
+     ],
+     "nodes": [
+      {
+       "id": "disp",
+       "label": "Disposability",
+       "detail": "Process khởi động/dừng được ngay lập tức."
+      },
+      {
+       "id": "fast",
+       "label": "Khởi động nhanh",
+       "detail": "Lý tưởng là vài giây từ lệnh launch tới lúc sẵn sàng nhận request/job."
+      },
+      {
+       "id": "grace",
+       "label": "Graceful shutdown",
+       "detail": "Nhận SIGTERM: web ngừng nghe port, cho request đang chạy xong; worker trả job về queue."
+      },
+      {
+       "id": "reent",
+       "label": "Reentrant job",
+       "detail": "Job chạy lại an toàn: bọc kết quả trong transaction hoặc làm idempotent."
+      },
+      {
+       "id": "crash",
+       "label": "Crash-only design",
+       "detail": "Kết luận logic: chịu được cả cái chết không êm (phần cứng hỏng, kill -9)."
+      },
+      {
+       "id": "gain",
+       "label": "Lợi ích",
+       "detail": "Elastic scaling, deploy nhanh, production bền vững."
+      }
+     ],
+     "edges": [
+      {
+       "from": "disp",
+       "to": "fast",
+       "label": "đòi hỏi"
+      },
+      {
+       "from": "disp",
+       "to": "grace",
+       "label": "đòi hỏi"
+      },
+      {
+       "from": "grace",
+       "to": "reent",
+       "label": "ngầm giả định"
+      },
+      {
+       "from": "reent",
+       "to": "crash",
+       "label": "là nền cho"
+      },
+      {
+       "from": "disp",
+       "to": "gain",
+       "label": "mang lại"
+      }
+     ],
+     "source": {
+      "chapter": "10",
+      "excerpt": "This facilitates fast elastic scaling, rapid deployment of [code](./codebase) or [config](./config) changes, and robustness of production deploys."
+     }
+    },
+    {
+     "type": "quiz",
+     "concepts": [
+      "disposability"
+     ],
+     "questions": [
+      {
+       "prompt": "Lợi ích nào là lý do sách đưa ra cho disposability?",
+       "options": [
+        {
+         "text": "Giảm số dòng code cần viết cho mỗi service",
+         "correct": false,
+         "explain": "Disposability thường đòi *thêm* code (xử lý SIGTERM, idempotency). Lợi ích nằm ở vận hành."
+        },
+        {
+         "text": "Scale linh hoạt nhanh và deploy code/config nhanh",
+         "correct": true,
+         "explain": "Đúng. Cùng với độ bền của production deploy, đây là ba lợi ích sách nêu."
+        },
+        {
+         "text": "Cho phép process giữ session người dùng trong RAM lâu hơn mà không mất",
+         "correct": false,
+         "explain": "Ngược lại: process có thể bị dừng bất kỳ lúc nào nên không được giữ state quan trọng trong RAM (m05)."
+        }
+       ]
+      },
+      {
+       "prompt": "Vì sao disposability cần process stateless (m05) làm nền?",
+       "options": [
+        {
+         "text": "Vì process stateless luôn khởi động nhanh hơn process có state trong RAM",
+         "correct": false,
+         "explain": "Stateless không tự động làm startup nhanh. Mối liên hệ nằm ở chỗ khác."
+        },
+        {
+         "text": "Vì state chỉ nằm trong RAM sẽ mất khi process bị dừng",
+         "correct": true,
+         "explain": "Đúng. Chỉ khi state nằm ở backing service, việc vứt bỏ một process mới không gây mất mát."
+        },
+        {
+         "text": "Vì Kubernetes từ chối chạy process có state trong bộ nhớ",
+         "correct": false,
+         "explain": "Kubernetes không kiểm tra điều đó; đây là nguyên tắc thiết kế, không phải ràng buộc của công cụ."
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Khởi động nhanh: vài giây là đủ",
+   "minutes": 20,
+   "blocks": [
+    {
+     "type": "text",
+     "concepts": [
+      "disposability"
+     ],
+     "text": "Process nên **giảm tối đa thời gian khởi động**: lý tưởng là vài giây từ lúc chạy lệnh launch tới khi sẵn sàng nhận request hoặc job.\n\nVì sao?\n\n- Release (m04) và scale up linh hoạt hơn: process mới vào việc ngay.\n- Bền hơn: process manager dễ dàng chuyển process sang máy vật lý khác khi cần.\n\n*Liên hệ thực tế (ngoài sách):* với Kubernetes, startup chậm nghĩa là rolling deploy chậm và autoscaler phản ứng trễ đúng lúc traffic tăng.",
+     "source": {
+      "chapter": "10",
+      "excerpt": "Ideally, a process takes a few seconds from the time the launch command is executed until the process is up and ready to receive requests or jobs."
+     }
+    },
+    {
+     "type": "visual-explainer",
+     "title": "Cắt thời gian khởi động từ 90 giây xuống 3 giây",
+     "concepts": [
+      "disposability"
+     ],
+     "generated_example": true,
+     "steps": [
+      {
+       "title": "1. Đo trước khi sửa",
+       "text": "Ghi log một dòng lúc process bắt đầu và một dòng khi listen xong. Ví dụ `billing-api` mất 90 giây.",
+       "code": "{\"msg\":\"booting\"}\n{\"msg\":\"ready\",\"port\":8080,\"startup_ms\":90412}"
+      },
+      {
+       "title": "2. Dời việc build ra build stage",
+       "text": "Compile TypeScript, bundle asset, `npm install` thuộc build stage (m04), không chạy mỗi lần start. Process chỉ chạy `node dist/server.js`."
+      },
+      {
+       "title": "3. Dời migration ra admin process",
+       "text": "Migration chạy một lần như one-off process (m07), không chạy trong mỗi replica lúc khởi động."
+      },
+      {
+       "title": "4. Làm nóng cache dần dần",
+       "text": "Thay vì nạp 2 GB sản phẩm vào RAM trước khi listen, đọc từ Redis/DB khi cần (lazy). Kết quả: sẵn sàng sau ~3 giây.",
+       "mermaid": "flowchart LR\n  A[\"launch\"] --> B[\"load config từ env\"]\n  B --> C[\"connect DB pool\"]\n  C --> D[\"listen PORT\"]\n  D --> E[\"ready (~3s)\"]"
+      }
+     ]
+    },
+    {
+     "type": "sort-match",
+     "title": "Việc này nên chạy ở đâu?",
+     "concepts": [
+      "disposability",
+      "admin-process",
+      "build-stage"
+     ],
+     "mode": "sort",
+     "instruction": "Giữ cho bước khởi động process chỉ còn những việc thật cần. Xếp từng việc về đúng chỗ.",
+     "categories": [
+      "Build stage",
+      "Admin process (one-off)",
+      "Lúc process khởi động",
+      "Lazy, khi cần"
+     ],
+     "items": [
+      {
+       "text": "`npm ci` và compile TypeScript",
+       "answer": "Build stage"
+      },
+      {
+       "text": "`knex migrate:latest`",
+       "answer": "Admin process (one-off)"
+      },
+      {
+       "text": "Đọc `DATABASE_URL` từ env và tạo connection pool",
+       "answer": "Lúc process khởi động"
+      },
+      {
+       "text": "Nạp toàn bộ catalog 2 GB vào RAM",
+       "answer": "Lazy, khi cần"
+      },
+      {
+       "text": "Bundle và minify asset frontend",
+       "answer": "Build stage"
+      },
+      {
+       "text": "Backfill cột mới cho 5 triệu bản ghi",
+       "answer": "Admin process (one-off)"
+      },
+      {
+       "text": "Bind vào `PORT` và bắt đầu nhận request",
+       "answer": "Lúc process khởi động"
+      }
+     ],
+     "generated_example": true
+    },
+    {
+     "type": "quiz",
+     "concepts": [
+      "disposability"
+     ],
+     "questions": [
+      {
+       "prompt": "Worker `report-builder` mất 2 phút để khởi động vì tải model ML lớn. Tải tăng đột biến lúc 9h. Hệ quả trực tiếp nhất theo Factor IX?",
+       "options": [
+        {
+         "text": "Không ảnh hưởng gì vì worker không phục vụ HTTP",
+         "correct": false,
+         "explain": "Worker cũng phải scale theo tải; startup 2 phút nghĩa là job xếp hàng 2 phút trước khi worker mới giúp được."
+        },
+        {
+         "text": "Scale up chậm và process manager khó chuyển process sang máy khác",
+         "correct": true,
+         "explain": "Đúng. Sách nêu hai hệ quả: release/scale up kém linh hoạt và kém bền khi cần dời process."
+        },
+        {
+         "text": "Log bị mất vì process chưa kịp mở logfile",
+         "correct": false,
+         "explain": "Process ghi stdout (m07), không mở logfile. Vấn đề là thời gian sẵn sàng, không phải log."
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "SIGTERM: tắt êm cho web process",
+   "minutes": 20,
+   "blocks": [
+    {
+     "type": "diagram",
+     "title": "Kubernetes dừng một pod",
+     "concepts": [
+      "graceful-shutdown"
+     ],
+     "mermaid": "sequenceDiagram\n  participant K as Kubernetes\n  participant E as Endpoints / LB\n  participant P as Process trong pod\n  par Song song\n    K->>E: Gỡ pod khỏi endpoints (lan truyền mất vài giây)\n  and\n    K->>P: preStop hook (ví dụ sleep 5)\n  end\n  K->>P: SIGTERM (sau khi preStop xong)\n  P->>P: Ngừng nhận kết nối mới (server.close)\n  P->>P: Chờ request đang chạy hoàn tất\n  P-->>K: exit 0\n  Note over K,P: Quá terminationGracePeriodSeconds (mặc định 30s, tính cả preStop) mà chưa thoát\n  K->>P: SIGKILL (chết ngay, request dở bị cắt)",
+     "caption": "SIGTERM là lời mời tắt êm. SIGKILL không bắt được và không xử lý được: process chết ngay. Việc gỡ pod khỏi endpoints chạy song song với preStop, nên preStop sleep cho load balancer kịp ngừng gửi request mới trước khi process đóng port.",
+     "generated_example": true
+    },
+    {
+     "type": "text",
+     "concepts": [
+      "graceful-shutdown"
+     ],
+     "text": "Process **tắt êm khi nhận SIGTERM** từ process manager. Với web process, sách mô tả ba bước:\n\n1. **Ngừng nghe** trên service port, tức từ chối request mới.\n2. **Cho các request đang chạy hoàn tất.**\n3. **Thoát.**\n\nMô hình này ngầm giả định request HTTP **ngắn** (không quá vài giây). Với long polling, client phải tự kết nối lại một cách liền mạch khi mất kết nối.",
+     "source": {
+      "chapter": "10",
+      "excerpt": "For a web process, graceful shutdown is achieved by ceasing to listen on the service port (thereby refusing any new requests), allowing any current requests to finish, and then exiting."
+     }
+    },
+    {
+     "type": "code-lab",
+     "title": "Lab: mô phỏng graceful shutdown",
+     "concepts": [
+      "graceful-shutdown"
+     ],
+     "language": "javascript",
+     "generated_example": true,
+     "task": "Đây là mô phỏng một web process trong rolling deploy (không dùng timer để output cố định). Hiện `onSigterm` thoát ngay, bỏ rơi request A và B.\n\nSửa `onRequest`, `onFinish`, `onSigterm` để:\n\n1. Sau SIGTERM, request mới bị từ chối và in `<id>: refused (shutting down)`.\n2. Request đang chạy được hoàn tất.\n3. Process chỉ `exit(0)` khi không còn request nào đang chạy.",
+     "code": "let accepting = true;\nconst inflight = new Set();\nlet exited = false;\n\nfunction exit(code) {\n  exited = true;\n  console.log(`exit ${code} (in-flight: ${inflight.size})`);\n}\n\nfunction onRequest(id) {\n  if (exited) return;\n  inflight.add(id);\n  console.log(`${id}: accepted`);\n}\n\nfunction onFinish(id) {\n  if (exited) return console.log(`${id}: lost (process is dead)`);\n  inflight.delete(id);\n  console.log(`${id}: 200 OK`);\n}\n\nfunction onSigterm() {\n  console.log(\"SIGTERM received\");\n  exit(0); // chết ngay, bỏ rơi request đang chạy\n}\n\n// Kịch bản rolling deploy\nonRequest(\"A\");\nonRequest(\"B\");\nonSigterm();\nonRequest(\"C\");\nonFinish(\"A\");\nonFinish(\"B\");",
+     "expected_output": "A: accepted\nB: accepted\nSIGTERM received\nC: refused (shutting down)\nA: 200 OK\nB: 200 OK\nexit 0 (in-flight: 0)",
+     "hint": "`onSigterm` chỉ đặt `accepting = false` (tương đương `server.close()`), và thoát ngay nếu `inflight.size === 0`. `onRequest` kiểm tra `accepting`. `onFinish` kiểm tra: đang tắt và hết request thì `exit(0)`.",
+     "solution": "let accepting = true;\nconst inflight = new Set();\nlet exited = false;\n\nfunction exit(code) {\n  exited = true;\n  console.log(`exit ${code} (in-flight: ${inflight.size})`);\n}\n\nfunction onRequest(id) {\n  if (exited) return;\n  if (!accepting) return console.log(`${id}: refused (shutting down)`);\n  inflight.add(id);\n  console.log(`${id}: accepted`);\n}\n\nfunction onFinish(id) {\n  if (exited) return console.log(`${id}: lost (process is dead)`);\n  inflight.delete(id);\n  console.log(`${id}: 200 OK`);\n  if (!accepting && inflight.size === 0) exit(0); // drain xong thì thoát\n}\n\nfunction onSigterm() {\n  console.log(\"SIGTERM received\");\n  accepting = false;                 // ngừng nghe port (server.close())\n  if (inflight.size === 0) exit(0);  // không còn gì để chờ\n}\n\n// Kịch bản rolling deploy\nonRequest(\"A\");\nonRequest(\"B\");\nonSigterm();\nonRequest(\"C\");\nonFinish(\"A\");\nonFinish(\"B\");"
+    },
+    {
+     "type": "code-lab",
+     "title": "Lab local: SIGTERM thật với Node và docker stop",
+     "concepts": [
+      "graceful-shutdown"
+     ],
+     "language": "Node.js (chạy local)",
+     "generated_example": true,
+     "task": "Server dưới đây xử lý mỗi request mất 2 giây. Thêm handler SIGTERM: ngừng nhận kết nối mới, chờ request đang chạy xong rồi thoát, kèm chốt chặn 10 giây. Đo số request bị cắt khi `docker stop` **trước** và **sau** khi sửa.",
+     "code": "// server.js\nconst http = require(\"http\");\n\nconst server = http.createServer((req, res) => {\n  setTimeout(() => res.end(\"ok\\n\"), 2000); // request mất 2 giây\n});\n\nserver.listen(process.env.PORT || 3000, () =>\n  console.log(JSON.stringify({ msg: \"ready\", port: process.env.PORT || 3000 }))\n);\n\n// TODO: xử lý SIGTERM",
+     "hint": "`server.close(cb)` ngừng nhận kết nối mới và gọi `cb` khi các kết nối hiện có đã xong. Dùng `setTimeout(...).unref()` cho chốt chặn để nó không giữ process sống. Dockerfile nên dùng `CMD [\"node\", \"server.js\"]` (không qua `npm start`) để signal tới đúng process.",
+     "solution": "// server.js\nconst http = require(\"http\");\n\nconst server = http.createServer((req, res) => {\n  setTimeout(() => res.end(\"ok\\n\"), 2000);\n});\n\nserver.listen(process.env.PORT || 3000, () =>\n  console.log(JSON.stringify({ msg: \"ready\", port: process.env.PORT || 3000 }))\n);\n\nprocess.on(\"SIGTERM\", () => {\n  console.log(JSON.stringify({ msg: \"SIGTERM: draining\" }));\n  server.close(() => {                       // ngừng listen, chờ request đang chạy\n    console.log(JSON.stringify({ msg: \"drained, exiting\" }));\n    process.exit(0);\n  });\n  setTimeout(() => process.exit(1), 10_000).unref(); // chốt chặn\n});",
+     "run_locally": "printf 'FROM node:20-alpine\\nWORKDIR /app\\nCOPY server.js .\\nCMD [\"node\", \"server.js\"]\\n' > Dockerfile\ndocker build -t sigterm-lab . && docker run -d --init --name api -p 3000:3000 sigterm-lab\nfor i in 1 2 3 4 5; do curl -s -o /dev/null -w \"%{http_code}\\n\" localhost:3000 & done; sleep 0.5; docker stop api; wait\n# Trước khi sửa: thấy 000 (request bị cắt). Sau khi sửa: cả 5 dòng là 200.\ndocker rm api"
+    },
+    {
+     "type": "quiz",
+     "concepts": [
+      "graceful-shutdown"
+     ],
+     "questions": [
+      {
+       "prompt": "Endpoint `/export` stream file CSV mất 5 phút. Grace period là 30 giây. Theo sách, vấn đề nằm ở đâu?",
+       "options": [
+        {
+         "text": "Cần tăng grace period lên 10 phút cho mọi pod",
+         "correct": false,
+         "explain": "Làm mọi deploy và scale in chậm đi 10 phút, đi ngược disposability. Gốc vấn đề là request quá dài."
+        },
+        {
+         "text": "Mô hình tắt êm giả định request ngắn; việc dài nên thành job nền",
+         "correct": true,
+         "explain": "Đúng. Sách nói request HTTP nên không quá vài giây. Việc 5 phút nên chạy ở worker và trả kết quả qua link/thông báo."
+        },
+        {
+         "text": "Bỏ qua SIGTERM để request dài chạy cho xong",
+         "correct": false,
+         "explain": "Bỏ qua SIGTERM thì vẫn bị SIGKILL sau grace period, request vẫn bị cắt, còn deploy thì chậm."
+        }
+       ]
+      },
+      {
+       "prompt": "Client dùng long polling để nhận thông báo. Khi pod nhận SIGTERM, cách xử lý đúng với sách là gì?",
+       "options": [
+        {
+         "text": "Client tự động kết nối lại một cách liền mạch khi mất kết nối",
+         "correct": true,
+         "explain": "Đúng. Sách nêu rõ: với long polling, client nên tự reconnect khi kết nối bị mất."
+        },
+        {
+         "text": "Server giữ kết nối mở tới khi client tự đóng",
+         "correct": false,
+         "explain": "Long polling có thể kéo dài vô hạn; giữ kết nối thì process không bao giờ tắt êm được."
+        },
+        {
+         "text": "Dùng sticky session để client luôn về đúng pod cũ",
+         "correct": false,
+         "explain": "Sticky session vi phạm Factor VI (m05), và pod cũ đang biến mất."
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Worker: trả job về queue, job chạy lại được",
+   "minutes": 20,
+   "blocks": [
+    {
+     "type": "text",
+     "concepts": [
+      "graceful-shutdown",
+      "reentrant-job"
+     ],
+     "text": "Với **worker**, tắt êm nghĩa là **trả job đang làm về work queue**:\n\n- RabbitMQ: worker gửi `NACK`.\n- Beanstalkd: job tự quay lại queue khi worker ngắt kết nối.\n- Hệ thống dựa trên lock (Delayed Job): phải **nhả lock** trên bản ghi job.\n\nMô hình này ngầm giả định **mọi job đều reentrant**: chạy lại an toàn. Cách thường dùng: bọc kết quả trong **transaction**, hoặc làm thao tác **idempotent** (chạy 1 lần hay 3 lần cho cùng kết quả).",
+     "source": {
+      "chapter": "10",
+      "excerpt": "For a worker process, graceful shutdown is achieved by returning the current job to the work queue."
+     }
+    },
+    {
+     "type": "code-lab",
+     "title": "Lab: worker nhả job khi nhận SIGTERM",
+     "concepts": [
+      "graceful-shutdown"
+     ],
+     "language": "javascript",
+     "generated_example": true,
+     "task": "Mô phỏng hệ thống job dựa trên lock (kiểu Delayed Job): worker khoá bản ghi job để xử lý. Hiện `onSigterm` thoát ngay, để `INV-1` bị khoá bởi một worker đã chết, không worker nào khác nhận được.\n\nSửa `onSigterm` để:\n\n1. Ngừng nhận job mới (`consuming = false`).\n2. Nhả lock job đang làm và in `released <id>`.\n3. Rồi mới `exit(0)`.",
+     "code": "const WORKER = process.env.WORKER_ID;\nconst jobs = [{ id: \"INV-1\", lockedBy: null }, { id: \"INV-2\", lockedBy: null }];\nlet consuming = true;\nlet current = null;\n\nfunction exit(code) {\n  const view = jobs.map((j) => `${j.id}:${j.lockedBy || \"free\"}`).join(\" \");\n  console.log(`exit ${code} | ${view}`);\n}\n\nfunction pickJob() {\n  if (!consuming) return;\n  current = jobs.find((j) => !j.lockedBy);\n  current.lockedBy = WORKER;\n  console.log(`${WORKER} locked ${current.id}`);\n}\n\nfunction onSigterm() {\n  console.log(\"SIGTERM received\");\n  exit(0); // TODO: job đang làm vẫn bị khoá\n}\n\n// Kịch bản: worker đang xử lý INV-1 thì rolling deploy gửi SIGTERM\npickJob();\nonSigterm();",
+     "env": {
+      "WORKER_ID": "worker.1"
+     },
+     "expected_output": "worker.1 locked INV-1\nSIGTERM received\nreleased INV-1\nexit 0 | INV-1:free INV-2:free",
+     "hint": "Trong `onSigterm`: đặt `consuming = false`; nếu có `current` thì `current.lockedBy = null`, in `released`, rồi `exit(0)`. Với RabbitMQ (amqplib) tương đương là `channel.cancel(consumerTag)` rồi `channel.nack(msg, false, true)` cho job chưa xong.",
+     "solution": "const WORKER = process.env.WORKER_ID;\nconst jobs = [{ id: \"INV-1\", lockedBy: null }, { id: \"INV-2\", lockedBy: null }];\nlet consuming = true;\nlet current = null;\n\nfunction exit(code) {\n  const view = jobs.map((j) => `${j.id}:${j.lockedBy || \"free\"}`).join(\" \");\n  console.log(`exit ${code} | ${view}`);\n}\n\nfunction pickJob() {\n  if (!consuming) return;\n  current = jobs.find((j) => !j.lockedBy);\n  current.lockedBy = WORKER;\n  console.log(`${WORKER} locked ${current.id}`);\n}\n\nfunction onSigterm() {\n  console.log(\"SIGTERM received\");\n  consuming = false;              // ngừng nhận job mới\n  if (current) {\n    current.lockedBy = null;      // nhả lock = trả job về queue (RabbitMQ: NACK)\n    console.log(`released ${current.id}`);\n    current = null;\n  }\n  exit(0);\n}\n\n// Kịch bản: worker đang xử lý INV-1 thì rolling deploy gửi SIGTERM\npickJob();\nonSigterm();"
+    },
+    {
+     "type": "diagram",
+     "title": "Job quay lại queue khi worker bị dừng",
+     "concepts": [
+      "graceful-shutdown",
+      "reentrant-job"
+     ],
+     "mermaid": "flowchart LR\n  Q[(\"Queue: send-invoice\")] -->|\"giao job\"| W1[\"worker.1\"]\n  W1 -->|\"SIGTERM: NACK\"| Q\n  Q -->|\"giao lại\"| W2[\"worker.2\"]\n  W2 --> K{\"Idempotency key đã có?\"}\n  K -->|\"có\"| S[\"Bỏ qua, ACK\"]\n  K -->|\"chưa\"| M[\"Gửi email (kèm key cho provider)\"]\n  M --> T[\"Ghi key vào deliveries (UNIQUE)\"]\n  T --> A[\"ACK\"]",
+     "caption": "Job có thể được giao nhiều lần. Kiểm tra idempotency key biến lần chạy lặp thành vô hại. Ghi key *sau* khi gửi: nếu ghi trước rồi chết, lần giao lại sẽ bỏ qua một email chưa từng được gửi.",
+     "generated_example": true
+    },
+    {
+     "type": "code-lab",
+     "title": "Lab: job gửi hoá đơn idempotent",
+     "concepts": [
+      "reentrant-job"
+     ],
+     "language": "javascript",
+     "generated_example": true,
+     "task": "Queue giao cùng một job 3 lần (worker chết trước khi ACK, rồi retry). Hiện khách nhận 3 email. Sửa `sendInvoiceJob` để nó idempotent:\n\n- Dùng khoá `invoice:<invoiceId>` lưu trong `db.deliveries` (giả lập bảng có unique key).\n- Lần chạy lặp in `skip <invoiceId> (already sent)` và không gửi email.\n- Kiểm tra cấu hình `process.env.INVOICE_FROM` được in trong dòng gửi email.\n\n**Kiểm chứng thật (local):** chạy worker BullMQ/Celery xử lý 100 job hoá đơn, giữa chừng `docker kill --signal=KILL <worker>` rồi khởi động lại; số dòng trong bảng deliveries phải bằng 100 và email trùng chỉ có thể rơi vào khe hở \"đã gửi nhưng chưa kịp ghi\" (xem hint).",
+     "code": "const db = { deliveries: new Set() };  // bảng invoice_deliveries (UNIQUE key)\nlet emailsSent = 0;\n\nfunction sendEmail(to, invoiceId) {\n  emailsSent++;\n  console.log(`email ${process.env.INVOICE_FROM} -> ${to} (${invoiceId})`);\n}\n\nfunction sendInvoiceJob(job) {\n  sendEmail(job.email, job.invoiceId);  // không reentrant: chạy lại là gửi trùng\n}\n\nconst job = { invoiceId: \"INV-0042\", email: \"lan@example.com\" };\nsendInvoiceJob(job); // lần 1: worker bị kill -9 trước khi ACK\nsendInvoiceJob(job); // lần 2: queue giao lại\nsendInvoiceJob(job); // lần 3: retry\nconsole.log(`emails sent: ${emailsSent}`);",
+     "env": {
+      "INVOICE_FROM": "billing@shop.example"
+     },
+     "expected_output": "email billing@shop.example -> lan@example.com (INV-0042)\nskip INV-0042 (already sent)\nskip INV-0042 (already sent)\nemails sent: 1",
+     "hint": "Đầu hàm: tạo `key`, nếu `db.deliveries.has(key)` thì in skip và `return`. Sau khi gửi thì `db.deliveries.add(key)`. Thực tế: `INSERT ... ON CONFLICT DO NOTHING` trong cùng transaction, và truyền idempotency key cho nhà cung cấp email nếu họ hỗ trợ, để lấp khe hở \"đã gửi nhưng chưa kịp ghi\".",
+     "solution": "const db = { deliveries: new Set() };  // bảng invoice_deliveries (UNIQUE key)\nlet emailsSent = 0;\n\nfunction sendEmail(to, invoiceId) {\n  emailsSent++;\n  console.log(`email ${process.env.INVOICE_FROM} -> ${to} (${invoiceId})`);\n}\n\nfunction sendInvoiceJob(job) {\n  const key = `invoice:${job.invoiceId}`;\n  if (db.deliveries.has(key)) {           // đã làm rồi: chạy lại vô hại\n    console.log(`skip ${job.invoiceId} (already sent)`);\n    return;\n  }\n  sendEmail(job.email, job.invoiceId);\n  db.deliveries.add(key);                  // thực tế: INSERT trong transaction\n}\n\nconst job = { invoiceId: \"INV-0042\", email: \"lan@example.com\" };\nsendInvoiceJob(job);\nsendInvoiceJob(job);\nsendInvoiceJob(job);\nconsole.log(`emails sent: ${emailsSent}`);"
+    },
+    {
+     "type": "debug-challenge",
+     "title": "Worker hoá đơn vi phạm disposability",
+     "concepts": [
+      "disposability",
+      "graceful-shutdown",
+      "reentrant-job"
+     ],
+     "language": "javascript",
+     "generated_example": true,
+     "instruction": "Worker này mất ~90 giây để khởi động và thỉnh thoảng làm mất hoá đơn. Chọn các dòng vi phạm Factor IX (và một dòng vi phạm Factor XII từ m07).",
+     "code": "const queue = connectQueue(process.env.QUEUE_URL);\nawait warmUpCache();        // nạp 2 GB sản phẩm vào RAM, ~90 giây\nawait runMigrations();      // migrate DB mỗi lần process khởi động\n\nqueue.consume(\"send-invoice\", async (msg) => {\n  msg.ack();                // ACK ngay khi vừa nhận\n  const job = JSON.parse(msg.body);\n  await sendInvoice(job);\n});\n\nprocess.on(\"SIGTERM\", () => process.exit(0));",
+     "bugs": [
+      {
+       "line": 2,
+       "explain": "Khởi động 90 giây: scale up và deploy chậm, process manager khó dời process. Nạp lazy hoặc dùng Redis."
+      },
+      {
+       "line": 3,
+       "explain": "Migration là admin process (Factor XII), không chạy trong mỗi replica lúc khởi động; nó còn làm startup chậm thêm."
+      },
+      {
+       "line": 6,
+       "explain": "ACK trước khi xử lý: worker chết ở dòng 7–8 thì queue đã xoá job, hoá đơn mất vĩnh viễn. ACK sau khi `sendInvoice` thành công."
+      },
+      {
+       "line": 11,
+       "explain": "Thoát ngay khi SIGTERM: job đang chạy bị bỏ dở mà không NACK. Ngừng consume, chờ job hiện tại xong (hoặc NACK) rồi mới thoát."
+      }
+     ]
+    },
+    {
+     "type": "quiz",
+     "concepts": [
+      "reentrant-job"
+     ],
+     "questions": [
+      {
+       "prompt": "Job nào dưới đây **không** reentrant?",
+       "options": [
+        {
+         "text": "`UPDATE orders SET status='paid' WHERE id=42`",
+         "correct": false,
+         "explain": "Chạy lại vẫn cho cùng kết quả: status là paid. Đây là thao tác idempotent."
+        },
+        {
+         "text": "`UPDATE wallets SET balance = balance + 50 WHERE user_id=7`",
+         "correct": true,
+         "explain": "Đúng. Mỗi lần chạy lại cộng thêm 50. Cần idempotency key (ví dụ bảng ghi `topup_id` đã xử lý) trong cùng transaction."
+        },
+        {
+         "text": "`INSERT INTO deliveries(key) VALUES ('inv:42') ON CONFLICT DO NOTHING`",
+         "correct": false,
+         "explain": "Unique key + ON CONFLICT làm lần chạy lặp vô hại."
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Crash-only design: chịu được cái chết đột ngột",
+   "minutes": 20,
+   "blocks": [
+    {
+     "type": "text",
+     "concepts": [
+      "crash-only-design"
+     ],
+     "text": "SIGTERM là trường hợp lịch sự. Process còn phải **bền trước cái chết đột ngột**, ví dụ phần cứng bên dưới hỏng. Hiếm hơn tắt êm, nhưng vẫn xảy ra.\n\nCách sách khuyên: dùng **queueing backend bền vững** (như Beanstalkd) tự trả job về queue khi client ngắt kết nối hoặc timeout. Dù bằng cách nào, app twelve-factor được thiết kế để chịu được việc bị dừng bất ngờ, không êm.\n\n**Crash-only design** đẩy ý này tới kết luận logic: nếu app luôn an toàn khi crash, thì crash cũng chỉ là một cách tắt.",
+     "source": {
+      "chapter": "10",
+      "excerpt": "Either way, a twelve-factor app is architected to handle unexpected, non-graceful terminations."
+     }
+    },
+    {
+     "type": "story",
+     "title": "Đêm mất điện ở node-3",
+     "text": "1h40 sáng, đợt batch gửi 2.000 hoá đơn cuối tháng đang chạy trên 3 worker ở `node-3`. Node mất điện. Không SIGTERM, không preStop, không log \"shutting down\".\n\nSáng ra, team của Hà mở dashboard queue: 1.200 job đã ACK, 770 job còn trong queue, 30 job \"unacked\" được broker phát hiện mất kết nối và giao lại cho worker trên `node-1`. Vì mỗi job ghi `invoice_id` vào bảng `deliveries` trong transaction trước khi ACK, 6 job trong số 30 được nhận ra là đã gửi và bị bỏ qua.\n\nKhông ai phải chạy script cứu dữ liệu. Báo cáo sự cố chỉ có một dòng: \"Node-3 mất điện, hệ thống tự phục hồi, không email trùng.\"",
+     "moral": "Thiết kế để crash an toàn thì cái chết đột ngột chỉ là một sự kiện bình thường.",
+     "generated_example": true
+    },
+    {
+     "type": "scenario",
+     "title": "Node chạy worker mất điện giữa batch",
+     "concepts": [
+      "crash-only-design",
+      "reentrant-job"
+     ],
+     "generated_example": true,
+     "intro": "Bạn đang on-call. Batch gửi 2.000 hoá đơn đã chạy được 1.200 thì node chạy cả 3 worker mất điện. Worker dùng RabbitMQ, ACK sau khi xử lý xong.",
+     "start": "start",
+     "nodes": {
+      "start": {
+       "text": "Alert báo 3 worker mất kết nối. Bạn làm gì đầu tiên?",
+       "choices": [
+        {
+         "text": "Chạy lại cả batch 2.000 hoá đơn từ đầu bằng script trên laptop",
+         "next": "rerun",
+         "feedback": "Chạy lại toàn bộ gửi trùng 1.200 email đã gửi, và script từ laptop lệch môi trường (m07)."
+        },
+        {
+         "text": "Mở dashboard queue xem job nào đã ACK, job nào đang được giao lại",
+         "next": "inspect",
+         "feedback": "Đúng hướng: hiểu queue đang làm gì trước khi can thiệp."
+        },
+        {
+         "text": "Đợi sáng mai rồi tính",
+         "next": "wait",
+         "feedback": "Nếu hệ thống crash-only thì có thể ổn, nhưng bạn chưa biết điều đó."
+        }
+       ]
+      },
+      "inspect": {
+       "text": "Queue: 1.200 ACK, 770 chưa giao, 30 unacked vừa được giao lại cho worker ở node khác. Job gửi hoá đơn có kiểm tra idempotency key không?",
+       "choices": [
+        {
+         "text": "Có: mỗi job ghi key vào bảng deliveries trong transaction trước khi ACK",
+         "next": "good",
+         "feedback": "Job reentrant: 30 job giao lại sẽ tự bỏ qua những cái đã gửi."
+        },
+        {
+         "text": "Không chắc, nên tăng lên 10 worker cho batch xong nhanh",
+         "next": "risk",
+         "feedback": "Scale out không giải quyết câu hỏi chạy lại có an toàn không."
+        }
+       ]
+      },
+      "risk": {
+       "text": "Một số trong 30 job đã gửi email trước khi node chết nhưng chưa ACK. Giao lại nghĩa là khách nhận email thứ hai. Bạn làm gì?",
+       "choices": [
+        {
+         "text": "Tạm chuyển 30 job sang queue riêng, đối chiếu log của nhà cung cấp email rồi chỉ chạy những job chưa gửi",
+         "next": "ok",
+         "feedback": "Cứu được tình huống, nhưng bằng tay. Ghi ticket để làm job idempotent."
+        },
+        {
+         "text": "Kệ, vài email trùng cũng không sao",
+         "next": "bad",
+         "feedback": "Hoá đơn trùng làm khách tưởng bị tính tiền hai lần, và lần sau có thể là trừ tiền hai lần."
+        }
+       ]
+      },
+      "rerun": {
+       "text": "1.200 khách nhận hoá đơn thứ hai. Bộ phận CSKH nhận hàng trăm ticket hỏi có bị trừ tiền hai lần không.",
+       "outcome": "bad"
+      },
+      "wait": {
+       "text": "Sáng ra mọi job đã xong nhưng có 6 email trùng. Bạn may mắn vì hậu quả nhỏ, nhưng chưa biết vì sao.",
+       "outcome": "ok"
+      },
+      "good": {
+       "text": "Batch hoàn tất 20 phút sau trên node khác, không email trùng, không ai phải can thiệp. Đây là crash-only design.",
+       "outcome": "good"
+      },
+      "ok": {
+       "text": "Không email trùng, nhưng mất 2 giờ đối chiếu thủ công. Retro: thêm idempotency key cho job.",
+       "outcome": "ok"
+      },
+      "bad": {
+       "text": "Khách hàng khiếu nại, team mất cả ngày trả lời. Gốc rễ: job không reentrant.",
+       "outcome": "bad"
+      }
+     }
+    },
+    {
+     "type": "reflect",
+     "title": "Crash-only cho team của bạn",
+     "prompts": [
+      "Nếu một thành viên trong team 3–4 người của bạn vắng đột ngột một tuần, việc họ đang làm có \"trả về queue\" được không (ticket cập nhật, nhánh đã push, ghi chú đủ để người khác tiếp tục)?",
+      "Việc nào trong team đang \"ACK trước khi xử lý\": được nhận là xong nhưng chỉ nằm trong đầu một người?",
+      "Một thay đổi nhỏ nào giúp công việc của team \"chạy lại được\" mà không làm hai lần?"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Tổng kết và cổng mastery",
+   "minutes": 20,
+   "blocks": [
+    {
+     "type": "recap",
+     "takeaways": [
+      "Process disposable: khởi động/dừng được ngay, cho phép scale linh hoạt, deploy nhanh, production bền.",
+      "Khởi động trong vài giây: dời build ra build stage, migration ra admin process, cache nạp lazy.",
+      "SIGTERM là tắt êm: web ngừng nghe port và drain request ngắn; worker trả job về queue hoặc nhả lock.",
+      "Job phải reentrant: idempotency key hoặc transaction, để chạy lại an toàn.",
+      "Crash-only: chịu được kill -9 và mất điện nhờ queue bền vững trả job chưa ACK."
+     ]
+    },
+    {
+     "type": "glossary",
+     "terms": [
+      {
+       "en": "Disposability",
+       "vi": "Tính dùng-xong-bỏ",
+       "definition": "Process có thể khởi động hoặc dừng ngay lập tức mà không gây hại."
+      },
+      {
+       "en": "SIGTERM",
+       "vi": "Tín hiệu yêu cầu dừng",
+       "definition": "Tín hiệu process manager gửi để mời process tắt êm; bắt và xử lý được."
+      },
+      {
+       "en": "SIGKILL",
+       "vi": "Tín hiệu giết ngay",
+       "definition": "Tín hiệu dừng process ngay lập tức; không bắt được, không xử lý được (kill -9)."
+      },
+      {
+       "en": "Graceful shutdown",
+       "vi": "Tắt êm",
+       "definition": "Ngừng nhận việc mới, hoàn tất hoặc trả lại việc đang làm, rồi thoát."
+      },
+      {
+       "en": "Drain",
+       "vi": "Xả kết nối",
+       "definition": "Giai đoạn chờ các request đang chạy hoàn tất sau khi đã ngừng nhận request mới."
+      },
+      {
+       "en": "NACK",
+       "vi": "Từ chối xác nhận",
+       "definition": "Báo cho queue (ví dụ RabbitMQ) rằng job chưa xử lý xong để giao lại."
+      },
+      {
+       "en": "Reentrant / idempotent job",
+       "vi": "Job chạy lại được / bất biến khi lặp",
+       "definition": "Job chạy lại nhiều lần vẫn cho cùng kết quả như chạy một lần."
+      },
+      {
+       "en": "Idempotency key",
+       "vi": "Khoá idempotency",
+       "definition": "Định danh duy nhất của một thao tác, dùng để phát hiện và bỏ qua lần chạy lặp."
+      },
+      {
+       "en": "Crash-only design",
+       "vi": "Thiết kế crash-only",
+       "definition": "Thiết kế để chịu được việc bị dừng đột ngột, không êm, như một chuyện bình thường."
+      }
+     ]
+    },
+    {
+     "type": "mission",
+     "title": "Mission tuần này: làm một service thật sự disposable",
+     "goal": "Đo và cải thiện khả năng khởi động nhanh, tắt êm và chịu crash của một service team đang chạy.",
+     "steps": [
+      "Đo thời gian từ lúc container start tới khi sẵn sàng (log `ready` hoặc readiness probe) của một service; ghi số liệu vào ticket.",
+      "Thử `docker stop` / xoá pod trong lúc gửi request liên tục; ghi số request lỗi.",
+      "Tạo PR thêm graceful shutdown: web drain khi SIGTERM, worker NACK hoặc làm xong job hiện tại; đặt `terminationGracePeriodSeconds` và preStop phù hợp nếu dùng Kubernetes.",
+      "Chạy lại phép đo ở bước 2 và ghi kết quả trước/sau vào PR.",
+      "Liệt kê các job nền chưa idempotent (ACK trước khi xử lý, cộng dồn số liệu, gọi API trả tiền/gửi email) thành ticket cho team."
+     ],
+     "days": 7,
+     "evidence": "PR graceful shutdown với số liệu lỗi trước/sau, và danh sách ticket job chưa idempotent."
+    },
+    {
+     "type": "mastery-check",
+     "title": "Cổng mastery m08",
+     "pass_score": 0.8,
+     "concepts": [
+      "disposability",
+      "graceful-shutdown",
+      "reentrant-job",
+      "crash-only-design"
+     ],
+     "questions": [
+      {
+       "prompt": "Theo Factor IX, process \"disposable\" nghĩa là gì?",
+       "options": [
+        {
+         "text": "Process có thể khởi động hoặc dừng ngay lập tức",
+         "correct": true,
+         "explain": "Đúng, định nghĩa trong sách."
+        },
+        {
+         "text": "Process được tạo mới cho mỗi request rồi bị huỷ ngay khi trả response",
+         "correct": false,
+         "explain": "Đó là mô hình CGI, không phải ý của sách. Process vẫn chạy lâu, chỉ là có thể bị dừng bất kỳ lúc nào."
+        },
+        {
+         "text": "Process có thể bị xoá cùng toàn bộ dữ liệu trên đĩa của nó",
+         "correct": false,
+         "explain": "Dữ liệu phải nằm ở backing service; nhưng định nghĩa disposability là về khởi động/dừng nhanh."
+        }
+       ]
+      },
+      {
+       "prompt": "Lý do nào sách đưa ra cho việc khởi động nhanh?",
+       "options": [
+        {
+         "text": "Tiết kiệm RAM cho máy chủ đang phải chạy rất nhiều process cùng một lúc",
+         "correct": false,
+         "explain": "Startup time không trực tiếp liên quan RAM."
+        },
+        {
+         "text": "Release/scale up linh hoạt và dễ dời process sang máy khác",
+         "correct": true,
+         "explain": "Đúng, hai lý do sách nêu."
+        },
+        {
+         "text": "Để log của process được ghi ra stdout sớm hơn khi khởi động",
+         "correct": false,
+         "explain": "Không liên quan đến log."
+        }
+       ]
+      },
+      {
+       "prompt": "Handler SIGTERM nào đúng cho web process Node?",
+       "code": "// A\nprocess.on(\"SIGTERM\", () => process.exit(0));\n\n// B\nprocess.on(\"SIGTERM\", () => {\n  server.close(() => process.exit(0));\n  setTimeout(() => process.exit(1), 10000).unref();\n});\n\n// C\nprocess.on(\"SIGTERM\", () => { /* bỏ qua, chạy tiếp */ });",
+       "options": [
+        {
+         "text": "A, vì thoát nhanh nhất giúp deploy nhanh",
+         "correct": false,
+         "explain": "Thoát ngay cắt mọi request đang chạy: đúng nguyên nhân 502 khi deploy."
+        },
+        {
+         "text": "B: ngừng nhận kết nối mới, chờ request đang chạy rồi thoát",
+         "correct": true,
+         "explain": "Đúng: ngừng nghe port, chờ request đang chạy xong rồi thoát, có chốt chặn thời gian."
+        },
+        {
+         "text": "C, vì request đang chạy sẽ không bị ảnh hưởng gì",
+         "correct": false,
+         "explain": "Bỏ qua SIGTERM thì vẫn bị SIGKILL sau grace period, request vẫn bị cắt, deploy thì chậm."
+        }
+       ]
+      },
+      {
+       "prompt": "Worker RabbitMQ nhận SIGTERM khi đang xử lý job. Tắt êm đúng là gì?",
+       "options": [
+        {
+         "text": "ACK job rồi thoát để queue không giao lại",
+         "correct": false,
+         "explain": "ACK job chưa xong làm mất job."
+        },
+        {
+         "text": "Trả job về queue (NACK) hoặc làm xong job hiện tại, rồi thoát",
+         "correct": true,
+         "explain": "Đúng. Sách: trả job hiện tại về work queue, ví dụ gửi NACK trên RabbitMQ."
+        },
+        {
+         "text": "Ghi job ra file cục bộ để process sau đọc lại khi được khởi động lên",
+         "correct": false,
+         "explain": "File cục bộ mất khi process/container bị thay; vi phạm stateless (m05)."
+        }
+       ]
+      },
+      {
+       "prompt": "Đoạn job này có vấn đề gì nếu worker chết sau dòng 2 và queue giao lại job?",
+       "code": "async function chargeJob(job) {\n  await payment.charge(job.cardId, job.amount);\n  await db.query(\"UPDATE orders SET status='paid' WHERE id=$1\", [job.orderId]);\n}",
+       "options": [
+        {
+         "text": "Không vấn đề, vì UPDATE status là idempotent",
+         "correct": false,
+         "explain": "UPDATE idempotent, nhưng `charge` thì không: chạy lại là trừ tiền lần hai."
+        },
+        {
+         "text": "Job không reentrant: chạy lại sẽ trừ tiền khách hai lần",
+         "correct": true,
+         "explain": "Đúng. Cần idempotency key (ví dụ `orderId`) truyền cho cổng thanh toán và kiểm tra trước khi charge."
+        },
+        {
+         "text": "Lỗi do thiếu `try/catch` quanh lệnh `charge` để bắt exception",
+         "correct": false,
+         "explain": "try/catch không ngăn được việc process chết đột ngột rồi chạy lại."
+        }
+       ]
+      },
+      {
+       "prompt": "Cách nào biến job \"cộng 50 điểm thưởng cho đơn #42\" thành reentrant?",
+       "options": [
+        {
+         "text": "Retry tối đa 1 lần thay vì 3 lần",
+         "correct": false,
+         "explain": "Giảm retry chỉ giảm số lần trùng, không loại bỏ."
+        },
+        {
+         "text": "Chèn `reward:42` (unique key) và cộng điểm trong cùng transaction",
+         "correct": true,
+         "explain": "Đúng: bọc kết quả trong transaction và dùng idempotency key, hai cách sách nêu."
+        },
+        {
+         "text": "Ghi log \"đã cộng điểm\" ra stdout để lần chạy sau đọc lại và kiểm tra trước khi cộng",
+         "correct": false,
+         "explain": "Log là stream cho quan sát (m07), không phải nguồn sự thật để quyết định nghiệp vụ."
+        }
+       ]
+      },
+      {
+       "prompt": "Request HTTP nào phù hợp với mô hình tắt êm của sách?",
+       "options": [
+        {
+         "text": "Upload video 2 GB qua một request kéo dài 20 phút",
+         "correct": false,
+         "explain": "Request quá dài: grace period không đủ."
+        },
+        {
+         "text": "API trả kết quả trong 200 ms",
+         "correct": true,
+         "explain": "Đúng. Mô hình giả định request ngắn, không quá vài giây."
+        },
+        {
+         "text": "Long polling mà client không bao giờ tự kết nối lại khi mất",
+         "correct": false,
+         "explain": "Sách yêu cầu client long polling tự reconnect khi mất kết nối."
+        }
+       ]
+      },
+      {
+       "prompt": "`kill -9` (SIGKILL) worker giữa chừng. Điều gì giúp hệ thống vẫn đúng?",
+       "options": [
+        {
+         "text": "Handler SIGKILL nhả lock và NACK job",
+         "correct": false,
+         "explain": "SIGKILL không bắt được; không handler nào chạy."
+        },
+        {
+         "text": "Queue trả lại job chưa ACK, và job reentrant",
+         "correct": true,
+         "explain": "Đúng: đây là crash-only design, chịu được cái chết không êm."
+        },
+        {
+         "text": "Tăng terminationGracePeriodSeconds lên 300",
+         "correct": false,
+         "explain": "Grace period chỉ áp dụng sau SIGTERM; SIGKILL hay mất điện bỏ qua nó."
+        }
+       ]
+      },
+      {
+       "prompt": "Bạn review service: startup 4 giây, SIGTERM drain đúng, nhưng worker ACK ngay khi nhận message. Đánh giá theo crash-only?",
+       "options": [
+        {
+         "text": "Đạt, vì graceful shutdown đã đúng",
+         "correct": false,
+         "explain": "Graceful shutdown chỉ bảo vệ trường hợp SIGTERM. Mất điện thì job đã ACK nhưng chưa làm bị mất."
+        },
+        {
+         "text": "Chưa đạt: crash giữa chừng làm mất job",
+         "correct": true,
+         "explain": "Đúng. ACK sau khi xử lý (và job idempotent) để queue giao lại khi worker chết."
+        },
+        {
+         "text": "Chưa đạt vì startup 4 giây vẫn còn quá chậm so với chuẩn",
+         "correct": false,
+         "explain": "Vài giây là mức lý tưởng sách nêu; vấn đề là thời điểm ACK."
+        }
+       ]
+      },
+      {
+       "prompt": "Mỗi lần rolling deploy có 502 và email trùng. Cặp sửa nào giải quyết đúng gốc rễ?",
+       "options": [
+        {
+         "text": "Thêm retry tự động ở phía client và tăng gấp đôi số replica của web lẫn worker",
+         "correct": false,
+         "explain": "Retry che 502 nhưng làm trùng nặng hơn nếu job không reentrant; thêm replica không đổi cách process tắt."
+        },
+        {
+         "text": "Web drain khi SIGTERM, worker NACK, job dùng idempotency key",
+         "correct": true,
+         "explain": "Đúng: tắt êm cho web, trả job cho worker, job chạy lại an toàn."
+        },
+        {
+         "text": "Chuyển sang deploy thủ công vào giờ thấp điểm",
+         "correct": false,
+         "explain": "Né triệu chứng; process vẫn không disposable, và crash vẫn có thể xảy ra bất kỳ lúc nào."
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

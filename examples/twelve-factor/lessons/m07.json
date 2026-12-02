@@ -1,0 +1,897 @@
+{
+ "module": "m07",
+ "title": "Execution environment lo vận hành: log stream và admin process (Factor XI–XII)",
+ "objectives": [
+  "Giải thích vì sao log là luồng sự kiện theo thời gian và logfile chỉ là một định dạng đầu ra.",
+  "Chuyển một app từ ghi logfile sang structured logging ra stdout và định tuyến log qua log router (Fluent Bit/Vector) tới hệ thống phân tích.",
+  "Chạy migration và one-off script như admin process trong cùng release, cùng config và dependency isolation với process thường.",
+  "Phân tích một runbook vận hành để chỉ ra chỗ app tự quản lý log hoặc admin task chạy lệch môi trường."
+ ],
+ "sections": [
+  {
+   "title": "Log là luồng sự kiện, không phải file",
+   "minutes": 20,
+   "blocks": [
+    {
+     "type": "hook",
+     "question": "3h sáng, khách báo đơn hàng #1042 thanh toán lỗi. Bốn request của đơn đó (tạo đơn, thanh toán, retry, webhook) rơi vào 4 pod `orders-api` khác nhau, và cả 4 pod đã bị xoá trong đợt rolling deploy lúc 2h. Log của các request đó giờ nằm ở đâu?",
+     "text": "Nếu câu trả lời là \"trong `/var/log/app.log` của pod\" thì log đã biến mất cùng pod. Module này (Factor XI–XII) trả lời: log là **luồng**, và **execution environment** mới là bên giữ nó.",
+     "generated_example": true
+    },
+    {
+     "type": "text",
+     "concepts": [
+      "log-stream"
+     ],
+     "text": "Sách định nghĩa lại log:\n\n- Ghi ra file (\"logfile\") chỉ là **một định dạng đầu ra**, không phải bản chất của log.\n- Log là **luồng sự kiện** đã gom, sắp theo thời gian, lấy từ output của *mọi* process đang chạy và backing service.\n- Thường là text, **một sự kiện một dòng** (backtrace có thể nhiều dòng).\n- Không có đầu, không có cuối: chảy liên tục chừng nào app còn chạy.\n\nNhớ lại m06: một app là cả một *process formation* (web.1, web.2, worker.1…). Log của app là hợp lưu của tất cả các dòng đó.",
+     "source": {
+      "chapter": "12",
+      "excerpt": "of aggregated, time-ordered events collected from the output streams of all running processes and backing services."
+     }
+    },
+    {
+     "type": "concept-map",
+     "title": "Ai làm gì với log",
+     "concepts": [
+      "log-stream",
+      "stdout-logging",
+      "log-routing"
+     ],
+     "nodes": [
+      {
+       "id": "proc",
+       "label": "Process (web, worker, admin)",
+       "detail": "Chỉ việc ghi từng sự kiện, không buffer, ra stdout."
+      },
+      {
+       "id": "stdout",
+       "label": "stdout",
+       "detail": "Kênh output chuẩn. Local: bạn đọc ngay trên terminal."
+      },
+      {
+       "id": "env",
+       "label": "Execution environment",
+       "detail": "Bắt stream của từng process, gộp với stream của mọi process khác."
+      },
+      {
+       "id": "stream",
+       "label": "Log stream",
+       "detail": "Luồng sự kiện đã gom, có thứ tự thời gian, không có đầu/cuối."
+      },
+      {
+       "id": "router",
+       "label": "Log router",
+       "detail": "Ví dụ trong sách: Logplex, Fluentd. Đẩy stream tới đích."
+      },
+      {
+       "id": "dest",
+       "label": "Đích đến",
+       "detail": "File, realtime tail, hệ thống index/phân tích (Splunk) hoặc data warehouse (Hadoop/Hive)."
+      }
+     ],
+     "edges": [
+      {
+       "from": "proc",
+       "to": "stdout",
+       "label": "ghi"
+      },
+      {
+       "from": "stdout",
+       "to": "env",
+       "label": "bị bắt bởi"
+      },
+      {
+       "from": "env",
+       "to": "stream",
+       "label": "gộp thành"
+      },
+      {
+       "from": "stream",
+       "to": "router",
+       "label": "đi qua"
+      },
+      {
+       "from": "router",
+       "to": "dest",
+       "label": "định tuyến tới"
+      }
+     ],
+     "source": {
+      "chapter": "12",
+      "excerpt": "These archival destinations are not visible to or configurable by the app, and instead are completely managed by the execution environment."
+     }
+    },
+    {
+     "type": "story",
+     "title": "Đêm tìm log trong pod đã chết",
+     "text": "Team của Minh chạy `orders-api` trên Kubernetes, mỗi pod dùng winston ghi vào `/app/logs/app.log`, rotate mỗi 50 MB.\n\nĐêm sự cố, Minh `kubectl exec` vào một pod để `grep` mã đơn #1042 nhưng không thấy gì: cả 4 pod từng xử lý đơn này đã bị thay mới trong đợt deploy lúc 2h, file log biến mất theo. Pod mới chỉ có file log vài chục phút gần nhất.\n\nSáng hôm sau, team đổi một dòng config: winston ghi JSON ra `console`. Fluent Bit trên mỗi node gom stdout của mọi container gửi về Loki. Lần sự cố sau, Minh gõ `{app=\"orders-api\"} |= \"1042\"` và thấy đủ 4 sự kiện của đơn, theo thứ tự thời gian, từ 4 pod khác nhau, dù các pod đó đã bị xoá.",
+     "moral": "Log gắn với vòng đời process thì chết cùng process. Đưa log ra stdout để môi trường giữ nó.",
+     "generated_example": true
+    },
+    {
+     "type": "quiz",
+     "concepts": [
+      "log-stream"
+     ],
+     "questions": [
+      {
+       "prompt": "Theo Factor XI, câu nào mô tả đúng nhất bản chất của log?",
+       "options": [
+        {
+         "text": "Log là file trên đĩa mà mỗi server giữ lại để đọc khi có sự cố",
+         "correct": false,
+         "explain": "Đây là ngộ nhận sách chỉ ra: logfile chỉ là **một định dạng đầu ra**, không phải bản chất của log."
+        },
+        {
+         "text": "Luồng sự kiện theo thời gian, gom từ output của mọi process và backing service",
+         "correct": true,
+         "explain": "Đúng. Log là stream đã gom và sắp theo thời gian; file chỉ là một trong nhiều đích có thể đổ stream vào."
+        },
+        {
+         "text": "Một bảng trong database để truy vấn lỗi",
+         "correct": false,
+         "explain": "Database có thể là *đích* của log router, nhưng log tự thân là stream, và app không tự quyết lưu ở đâu."
+        },
+        {
+         "text": "Bản ghi riêng mà mỗi process tự giữ, không gộp với process khác",
+         "correct": false,
+         "explain": "Sách nhấn mạnh *aggregated*: log của app là hợp lưu của tất cả process trong formation."
+        }
+       ]
+      },
+      {
+       "prompt": "Log stream có \"đầu\" và \"cuối\" không?",
+       "options": [
+        {
+         "text": "Có: bắt đầu khi file được tạo, kết thúc khi file được rotate",
+         "correct": false,
+         "explain": "Đó là vòng đời của một *file*, không phải của stream. Rotate là chuyện của nơi lưu trữ."
+        },
+        {
+         "text": "Không: stream chảy liên tục chừng nào app còn chạy",
+         "correct": true,
+         "explain": "Đúng. \"Logs have no fixed beginning or end\": vì vậy nên coi log như dòng chảy để định tuyến, không phải như tài liệu để quản lý."
+        },
+        {
+         "text": "Có: mỗi deploy mở một stream mới và đóng stream cũ",
+         "correct": false,
+         "explain": "Deploy thay process, nhưng log stream của *app* vẫn chảy liên tục qua các deploy."
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Ghi log ra stdout: app không lo routing",
+   "minutes": 20,
+   "blocks": [
+    {
+     "type": "text",
+     "concepts": [
+      "stdout-logging"
+     ],
+     "text": "Quy tắc in đậm của Factor XI: **app không bao giờ bận tâm tới việc định tuyến hay lưu trữ output của mình.**\n\n- Không ghi vào logfile, không tự quản lý logfile (đặt tên, rotate, xoá).\n- Mỗi process ghi stream sự kiện của mình, **không buffer**, ra `stdout`.\n- Khi dev local: bạn xem stream đó ngay trên terminal đang chạy app.\n\nĐây là cùng tinh thần với m06: app không tự daemonize, không ghi PID file, vì process manager lo việc đó. Ở đây log router lo việc của log.",
+     "source": {
+      "chapter": "12",
+      "excerpt": "A twelve-factor app never concerns itself with routing or storage of its output stream."
+     }
+    },
+    {
+     "type": "visual-explainer",
+     "title": "Từ logfile sang JSON trên stdout",
+     "concepts": [
+      "stdout-logging"
+     ],
+     "generated_example": true,
+     "steps": [
+      {
+       "title": "1. Trước: app tự quản lý file",
+       "text": "Logger có file transport, tự chọn đường dẫn và tự rotate. Đổi nơi lưu là phải sửa code. Container bị xoá là mất log.",
+       "code": "// winston\nnew winston.transports.File({\n  filename: '/var/log/orders/app.log',\n  maxsize: 50_000_000, maxFiles: 3\n})"
+      },
+      {
+       "title": "2. Bỏ file, ghi ra stdout",
+       "text": "Chỉ giữ một transport ghi ra console. Python tương đương: `StreamHandler(sys.stdout)` thay cho `FileHandler`.",
+       "code": "new winston.transports.Console()"
+      },
+      {
+       "title": "3. Một sự kiện = một dòng JSON",
+       "text": "Structured log: mỗi dòng là một object JSON với các field cố định (`level`, `msg`, `request_id`…). Router và hệ thống phân tích parse được, không phải regex text tự do.",
+       "code": "{\"level\":\"error\",\"service\":\"orders-api\",\"msg\":\"payment failed\",\"order_id\":1042}"
+      },
+      {
+       "title": "4. Cấu hình qua env, không qua code",
+       "text": "Mức log (`LOG_LEVEL`) là config, khác nhau giữa deploy, nên đọc từ env var (Factor III, m02). Nơi log tới thì app hoàn toàn không biết."
+      }
+     ]
+    },
+    {
+     "type": "code-lab",
+     "title": "Lab: structured logging ra stdout",
+     "concepts": [
+      "stdout-logging"
+     ],
+     "language": "javascript",
+     "generated_example": true,
+     "task": "Viết lại `log(level, msg, fields)` để:\n\n- **Không** ghi file, **không** rotate.\n- Mỗi sự kiện in **một dòng JSON** ra stdout bằng `console.log`, thứ tự field: `level`, `service` (từ `process.env.SERVICE_NAME`), `msg`, rồi các field trong `fields`.\n- Bỏ qua sự kiện có mức thấp hơn `process.env.LOG_LEVEL` (thứ tự: debug < info < warn < error).\n\n(Bỏ timestamp để output cố định; thực tế bạn thêm `time` hoặc để router gắn.)",
+     "code": "// logger cũ: app tự ghi file và tự rotate\nconst logFile = [];          // giả lập /var/log/orders/app.log\nlet size = 0;\n\nfunction log(level, msg, fields = {}) {\n  const line = `[${level}] ${msg} ${JSON.stringify(fields)}`;\n  logFile.push(line);        // app tự ghi file...\n  size += line.length;\n  if (size > 1000) {         // ...và tự rotate\n    logFile.length = 0;\n    size = 0;\n  }\n}\n\nlog(\"info\", \"order created\", { order_id: 1042 });\nlog(\"debug\", \"cache miss\", { key: \"order:1042\" });\nlog(\"error\", \"payment failed\", { order_id: 1042, reason: \"timeout\" });",
+     "env": {
+      "SERVICE_NAME": "orders-api",
+      "LOG_LEVEL": "info"
+     },
+     "expected_output": "{\"level\":\"info\",\"service\":\"orders-api\",\"msg\":\"order created\",\"order_id\":1042}\n{\"level\":\"error\",\"service\":\"orders-api\",\"msg\":\"payment failed\",\"order_id\":1042,\"reason\":\"timeout\"}",
+     "hint": "Tạo bảng `const LEVELS = { debug: 10, info: 20, warn: 30, error: 40 }`, so sánh với `LEVELS[process.env.LOG_LEVEL]`, rồi `console.log(JSON.stringify({ level, service, msg, ...fields }))`.",
+     "solution": "const LEVELS = { debug: 10, info: 20, warn: 30, error: 40 };\nconst minLevel = LEVELS[process.env.LOG_LEVEL || \"info\"];\n\nfunction log(level, msg, fields = {}) {\n  if (LEVELS[level] < minLevel) return;   // LOG_LEVEL là config\n  console.log(JSON.stringify({\n    level,\n    service: process.env.SERVICE_NAME,\n    msg,\n    ...fields,\n  }));                                     // stdout, một sự kiện một dòng\n}\n\nlog(\"info\", \"order created\", { order_id: 1042 });\nlog(\"debug\", \"cache miss\", { key: \"order:1042\" });\nlog(\"error\", \"payment failed\", { order_id: 1042, reason: \"timeout\" });"
+    },
+    {
+     "type": "code-lab",
+     "title": "Lab local: docker compose + Vector gom stdout",
+     "concepts": [
+      "stdout-logging",
+      "log-routing"
+     ],
+     "language": "yaml",
+     "generated_example": true,
+     "task": "Trong compose cũ, `api` ghi log vào volume `./logs`. Hãy:\n\n1. Bỏ volume log và biến `LOG_FILE` khỏi `api` (app dùng logger ở lab trước, ghi stdout).\n2. Thêm service `vector` đọc stdout của mọi container qua Docker socket, parse JSON và in ra console (sau này thay sink bằng Loki/Elasticsearch).\n3. Chạy và xem log của `api` hiện ra đã được parse trong output của `vector`.",
+     "code": "# docker-compose.yml (cũ)\nservices:\n  api:\n    build: .\n    ports:\n      - \"3000:3000\"\n    environment:\n      SERVICE_NAME: orders-api\n      LOG_LEVEL: info\n      LOG_FILE: /var/log/orders/app.log\n    volumes:\n      - ./logs:/var/log/orders",
+     "hint": "Vector có source `docker_logs` đọc output container từ `/var/run/docker.sock`. Dùng transform `remap` với `parse_json(.message)` để tách field.",
+     "solution": "# docker-compose.yml\nservices:\n  api:\n    build: .\n    ports:\n      - \"3000:3000\"\n    environment:\n      SERVICE_NAME: orders-api\n      LOG_LEVEL: info\n  vector:\n    image: timberio/vector:0.39.0-alpine\n    volumes:\n      - /var/run/docker.sock:/var/run/docker.sock:ro\n      - ./vector.yaml:/etc/vector/vector.yaml:ro\n\n# vector.yaml\nsources:\n  containers:\n    type: docker_logs\ntransforms:\n  parse:\n    type: remap\n    inputs: [containers]\n    source: |\n      structured = object(parse_json(.message) ?? {}) ?? {}\n      . = merge(., structured)\nsinks:\n  out:\n    type: console\n    inputs: [parse]\n    encoding:\n      codec: json",
+     "run_locally": "docker compose up --build -d\ncurl -s localhost:3000/orders/1042 >/dev/null\ndocker compose logs -f vector   # thấy sự kiện của api đã có field level, msg, order_id"
+    },
+    {
+     "type": "sort-match",
+     "title": "Việc của app hay của môi trường?",
+     "concepts": [
+      "stdout-logging",
+      "log-routing"
+     ],
+     "mode": "sort",
+     "instruction": "Xếp mỗi việc về đúng bên chịu trách nhiệm theo Factor XI.",
+     "categories": [
+      "App (process) làm",
+      "Execution environment / log router làm"
+     ],
+     "items": [
+      {
+       "text": "Ghi mỗi sự kiện thành một dòng ra stdout",
+       "answer": "App (process) làm"
+      },
+      {
+       "text": "Chọn mức log theo `LOG_LEVEL` trong env",
+       "answer": "App (process) làm"
+      },
+      {
+       "text": "Rotate và xoá file log cũ",
+       "answer": "Execution environment / log router làm"
+      },
+      {
+       "text": "Gộp stream của web.1, web.2, worker.1",
+       "answer": "Execution environment / log router làm"
+      },
+      {
+       "text": "Gửi log tới Loki/Elasticsearch/Datadog",
+       "answer": "Execution environment / log router làm"
+      },
+      {
+       "text": "Đặt `request_id` vào từng sự kiện",
+       "answer": "App (process) làm"
+      }
+     ],
+     "generated_example": true
+    },
+    {
+     "type": "quiz",
+     "concepts": [
+      "stdout-logging"
+     ],
+     "questions": [
+      {
+       "prompt": "Đĩa server hay đầy vì log. Một bạn đề xuất thêm logic tự rotate logfile mỗi 100 MB vào app. Theo Factor XI?",
+       "options": [
+        {
+         "text": "Nên làm, vì app hiểu rõ nhất lượng log mà chính nó sinh ra mỗi ngày",
+         "correct": false,
+         "explain": "Sách nói app \"should not attempt to write to or manage logfiles\". Biết lượng log không biến việc lưu trữ thành trách nhiệm của app."
+        },
+        {
+         "text": "Không nên: lưu trữ và rotate là việc của môi trường",
+         "correct": true,
+         "explain": "Đúng. Đích lưu trữ \"không hiển thị và không cấu hình được bởi app\"; nó do execution environment quản lý hoàn toàn."
+        },
+        {
+         "text": "Chỉ nên làm ở production, dev thì ghi stdout",
+         "correct": false,
+         "explain": "Rẽ nhánh hành vi theo môi trường còn vi phạm thêm dev/prod parity (m03). Mọi deploy đều ghi stdout."
+        }
+       ]
+      },
+      {
+       "prompt": "Sách yêu cầu ghi stdout **unbuffered** (sách không nêu lý do). Lý do thực tế hợp lý nhất là gì?",
+       "options": [
+        {
+         "text": "Để log tốn ít CPU hơn",
+         "correct": false,
+         "explain": "Ghi không buffer thường tốn hơn một chút, không phải rẻ hơn. Lý do nằm ở chỗ khác."
+        },
+        {
+         "text": "Để sự kiện ra ngay, không kẹt trong buffer khi process bị dừng",
+         "correct": true,
+         "explain": "Đúng (suy luận, không phải câu chữ của sách). Process có thể bị dừng bất kỳ lúc nào (m08); dòng log còn nằm trong buffer sẽ mất đúng lúc bạn cần nó nhất. Ví dụ Python: stdout không phải TTY thì bị buffer theo khối, nên container thường đặt `PYTHONUNBUFFERED=1`."
+        },
+        {
+         "text": "Vì log router không parse được dòng có ký tự xuống dòng",
+         "correct": false,
+         "explain": "Ngược lại: log thô thường là một sự kiện một dòng. Unbuffered nói về *thời điểm* ghi, không phải định dạng."
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Log router và hệ thống phân tích",
+   "minutes": 15,
+   "blocks": [
+    {
+     "type": "diagram",
+     "title": "Đường đi của một dòng log",
+     "concepts": [
+      "log-routing"
+     ],
+     "mermaid": "flowchart LR\n  W1[\"web.1\"] -->|stdout| ENV\n  W2[\"web.2\"] -->|stdout| ENV\n  WK[\"worker.1\"] -->|stdout| ENV\n  ENV[\"Execution environment (container runtime)\"] --> R[\"Log router (Fluent Bit / Vector / Fluentd)\"]\n  R --> IDX[\"Index và phân tích (Loki / Elasticsearch / Datadog)\"]\n  R --> ARC[\"Lưu trữ dài hạn (S3 / data warehouse)\"]\n  ENV -.-> TAIL[\"Realtime tail (kubectl logs -f)\"]",
+     "caption": "App chỉ biết stdout. Mọi thứ bên phải mũi tên đầu tiên do môi trường quản lý, đổi được mà không sửa code.",
+     "generated_example": true
+    },
+    {
+     "type": "text",
+     "concepts": [
+      "log-routing"
+     ],
+     "text": "Ở staging/production, môi trường bắt stream của từng process, gộp với mọi stream khác của app, rồi định tuyến tới một hoặc nhiều đích để xem và lưu dài hạn. Đích có thể là file, realtime tail trên terminal, hoặc quan trọng nhất là hệ thống index/phân tích như Splunk hay data warehouse như Hadoop/Hive. Từ đó bạn có thể:\n\n- **Tìm** sự kiện cụ thể trong quá khứ (request #1042 lúc 2h).\n- **Vẽ xu hướng** quy mô lớn (request mỗi phút).\n- **Cảnh báo chủ động** theo ngưỡng (lỗi mỗi phút vượt mức).",
+     "source": {
+      "chapter": "12",
+      "excerpt": "Active alerting according to user-defined heuristics (such as an alert when the quantity of errors per minute exceeds a certain threshold)."
+     }
+    },
+    {
+     "type": "code-lab",
+     "title": "Lab: cảnh báo lỗi mỗi phút từ log stream",
+     "concepts": [
+      "log-routing",
+      "log-stream"
+     ],
+     "language": "javascript",
+     "generated_example": true,
+     "task": "Bạn đang viết rule cảnh báo trên hệ thống phân tích (không phải trong app). `stream` là log đã được môi trường gom từ 3 process, **chưa sắp xếp**. Hãy đếm số sự kiện `level: \"error\"` theo từng phút (`HH:MM` lấy từ `t`) và in mỗi phút một dòng, theo thứ tự thời gian:\n\n`HH:MM errors=N ALERT` nếu N **lớn hơn** `process.env.ALERT_ERRORS_PER_MIN`, ngược lại `HH:MM errors=N ok`.",
+     "code": "const stream = [\n  '{\"t\":\"10:02:10\",\"proc\":\"web.2\",\"level\":\"error\",\"msg\":\"payment timeout\"}',\n  '{\"t\":\"10:01:05\",\"proc\":\"web.1\",\"level\":\"info\",\"msg\":\"GET /orders 200\"}',\n  '{\"t\":\"10:01:40\",\"proc\":\"worker.1\",\"level\":\"error\",\"msg\":\"smtp refused\"}',\n  '{\"t\":\"10:02:31\",\"proc\":\"web.1\",\"level\":\"error\",\"msg\":\"payment timeout\"}',\n  '{\"t\":\"10:03:02\",\"proc\":\"web.1\",\"level\":\"info\",\"msg\":\"GET /orders 200\"}',\n  '{\"t\":\"10:02:59\",\"proc\":\"worker.1\",\"level\":\"error\",\"msg\":\"payment timeout\"}',\n  '{\"t\":\"10:02:45\",\"proc\":\"web.2\",\"level\":\"info\",\"msg\":\"POST /pay 200\"}'\n];\n\nconst threshold = Number(process.env.ALERT_ERRORS_PER_MIN);\n// TODO: đếm lỗi theo phút rồi in kết quả theo thứ tự thời gian\n",
+     "env": {
+      "ALERT_ERRORS_PER_MIN": "2"
+     },
+     "expected_output": "10:01 errors=1 ok\n10:02 errors=3 ALERT\n10:03 errors=0 ok",
+     "hint": "Dùng `JSON.parse(line)`, lấy `e.t.slice(0, 5)` làm khoá phút. Khởi tạo bộ đếm = 0 cho mọi phút (kể cả phút không có lỗi), rồi duyệt `Object.keys(...).sort()`.",
+     "solution": "const stream = [\n  '{\"t\":\"10:02:10\",\"proc\":\"web.2\",\"level\":\"error\",\"msg\":\"payment timeout\"}',\n  '{\"t\":\"10:01:05\",\"proc\":\"web.1\",\"level\":\"info\",\"msg\":\"GET /orders 200\"}',\n  '{\"t\":\"10:01:40\",\"proc\":\"worker.1\",\"level\":\"error\",\"msg\":\"smtp refused\"}',\n  '{\"t\":\"10:02:31\",\"proc\":\"web.1\",\"level\":\"error\",\"msg\":\"payment timeout\"}',\n  '{\"t\":\"10:03:02\",\"proc\":\"web.1\",\"level\":\"info\",\"msg\":\"GET /orders 200\"}',\n  '{\"t\":\"10:02:59\",\"proc\":\"worker.1\",\"level\":\"error\",\"msg\":\"payment timeout\"}',\n  '{\"t\":\"10:02:45\",\"proc\":\"web.2\",\"level\":\"info\",\"msg\":\"POST /pay 200\"}'\n];\n\nconst threshold = Number(process.env.ALERT_ERRORS_PER_MIN);\nconst perMinute = {};\nfor (const line of stream) {\n  const e = JSON.parse(line);\n  const minute = e.t.slice(0, 5);\n  perMinute[minute] = perMinute[minute] || 0;\n  if (e.level === \"error\") perMinute[minute]++;\n}\nfor (const minute of Object.keys(perMinute).sort()) {\n  const n = perMinute[minute];\n  console.log(`${minute} errors=${n} ${n > threshold ? \"ALERT\" : \"ok\"}`);\n}"
+    },
+    {
+     "type": "self-assess",
+     "title": "Service của team bạn đang ở đâu?",
+     "statements": [
+      "Mọi process của service ghi log ra stdout, không ghi file",
+      "Log có cấu trúc (JSON) với field cố định như level, request_id",
+      "Tôi tìm được log của một request cũ kể cả khi pod đã bị xoá",
+      "Team có ít nhất một cảnh báo dựa trên log (ví dụ lỗi mỗi phút)"
+     ],
+     "scale": [
+      "Chưa",
+      "Một phần",
+      "Hầu hết",
+      "Hoàn toàn"
+     ],
+     "interpretation": "Nhiều câu \"Chưa\"/\"Một phần\": bắt đầu từ câu 1. Không có stdout thì router không có gì để gom; mission cuối module giúp bạn làm bước này."
+    }
+   ]
+  },
+  {
+   "title": "Admin process: migration và one-off script",
+   "minutes": 20,
+   "blocks": [
+    {
+     "type": "text",
+     "concepts": [
+      "admin-process"
+     ],
+     "text": "Ngoài *process formation* làm việc thường ngày (m06), dev hay cần làm việc quản trị **một lần**:\n\n- Chạy database migration (`manage.py migrate`, `rake db:migrate`; Node: `knex migrate:latest`).\n- Mở console/REPL để chạy code tuỳ ý hoặc soi model trên DB thật.\n- Chạy script một lần **đã commit trong repo của app** (`php scripts/fix_bad_records.php`).\n\nFactor XII: chạy chúng như **one-off process**, trong môi trường **giống hệt** các process chạy lâu dài: cùng release, cùng codebase, cùng config.",
+     "source": {
+      "chapter": "13",
+      "excerpt": "One-off admin processes should be run in an identical environment as the regular [long-running processes](./processes) of the app."
+     }
+    },
+    {
+     "type": "diagram",
+     "title": "Một release, nhiều loại process",
+     "concepts": [
+      "admin-process"
+     ],
+     "mermaid": "flowchart TD\n  B[\"Build: image orders-api@sha-9f3c\"] --> R[\"Release r42 = image + config\"]\n  C[\"Config: DATABASE_URL, REDIS_URL...\"] --> R\n  R --> WEB[\"web x3 (chạy lâu dài)\"]\n  R --> WK[\"worker x2 (chạy lâu dài)\"]\n  R --> ADM[\"admin one-off: migrate, console, fix script\"]\n  ADM -.->|\"chạy xong thì thoát\"| X[\"exit\"]",
+     "caption": "Admin process không có môi trường riêng: nó là một process nữa chạy trên chính release r42 (nối lại m04 build/release/run).",
+     "generated_example": true
+    },
+    {
+     "type": "text",
+     "concepts": [
+      "admin-process",
+      "dependency-isolation"
+     ],
+     "text": "Hai quy tắc đi kèm:\n\n1. **Admin code ship cùng app code** để tránh lệch đồng bộ: migration nằm trong repo app, không ở repo \"scripts\" riêng.\n2. **Cùng kỹ thuật dependency isolation** (m01) cho mọi process type. Sách ví dụ: web chạy `bundle exec thin start` thì migration chạy `bundle exec rake db:migrate`. Với Node, tương đương là `npx knex` dùng `node_modules` theo lockfile trong image, không dùng `knex` cài global. Lưu ý: `knex` phải nằm trong `dependencies`; nếu thiếu, `npx` sẽ tự tải một bản tuỳ ý từ mạng.\n\nLocal: chạy bằng lệnh shell trong thư mục checkout. Production: dùng ssh hoặc cơ chế remote command của môi trường deploy.",
+     "source": {
+      "chapter": "13",
+      "excerpt": "Admin code must ship with application code to avoid synchronization issues."
+     }
+    },
+    {
+     "type": "code-lab",
+     "title": "Lab local: chạy migration bằng image của release",
+     "concepts": [
+      "admin-process"
+     ],
+     "language": "shell",
+     "generated_example": true,
+     "task": "Thay cách chạy migration và script sửa dữ liệu \"từ laptop\" bằng lệnh chạy one-off process **cùng image và env** với service `web`: một lệnh cho docker compose (local), một lệnh cho Kubernetes (production).",
+     "code": "# Cách cũ: chạy từ laptop\nnpm install -g knex\nexport DATABASE_URL=postgres://admin:***@10.0.3.7:5432/shop\nknex migrate:latest\nnode ~/scripts/fix_bad_records.js\n\n# Cách mới (TODO):",
+     "hint": "`docker compose run --rm <service> <lệnh>` tạo container mới từ đúng image và `environment` của service rồi xoá khi xong. Trên Kubernetes, `kubectl exec deploy/<tên> -- <lệnh>` chạy trong một pod của release đang chạy. Kiểm tra `knex` nằm trong `dependencies` (không phải `devDependencies`), nếu không image production không có nó và `npx` sẽ tải bản khác từ mạng.",
+     "solution": "# Local: container tạm từ cùng image + env của web, xoá khi xong\ndocker compose run --rm web npx knex migrate:latest\ndocker compose run --rm web node scripts/fix_bad_records.js\n\n# Production (Kubernetes): chạy trong pod của release hiện tại\nkubectl exec deploy/orders-api -- npx knex migrate:latest\nkubectl exec deploy/orders-api -- node scripts/fix_bad_records.js\n# Việc nặng hoặc cần audit: tạo Job dùng cùng image tag và envFrom ConfigMap/Secret với Deployment",
+     "run_locally": "docker compose up -d db\ndocker compose run --rm web npx knex migrate:latest\ndocker compose run --rm web node -e \"console.log(process.env.DATABASE_URL)\"   # xác nhận cùng config với web"
+    },
+    {
+     "type": "code-lab",
+     "title": "Lab: script sửa dữ liệu dùng chung config với web",
+     "concepts": [
+      "admin-process",
+      "config"
+     ],
+     "language": "javascript",
+     "generated_example": true,
+     "task": "`scripts/fix_bad_records.js` đang dán tay DB URL. Sửa để nó:\n\n1. Lấy config qua `loadConfig(process.env)`, đúng hàm mà process web dùng.\n2. Dừng với lỗi nếu thiếu `DATABASE_URL` (không có giá trị mặc định trỏ vào prod).\n3. In `release=<RELEASE_ID> db=<phần sau dấu @ của URL>` (không in mật khẩu), rồi chuẩn hoá email (trim + lowercase) và in `fixed X/Y records`.",
+     "code": "// src/config.js: dùng chung cho mọi process type\nfunction loadConfig(env) {\n  return { databaseUrl: env.DATABASE_URL, releaseId: env.RELEASE_ID };\n}\n\n// scripts/fix_bad_records.js\nconst DB_URL = \"postgres://admin:secret@10.0.3.7:5432/shop\"; // dán tay\nconst records = [\n  { id: 1, email: \"A@X.COM\" },\n  { id: 2, email: \"b@y.com\" },\n  { id: 3, email: \" C@Z.com \" }\n];\nconsole.log(\"connecting to \" + DB_URL);\n// TODO",
+     "env": {
+      "DATABASE_URL": "postgres://app:s3cret@db.internal:5432/shop",
+      "RELEASE_ID": "r42"
+     },
+     "expected_output": "release=r42 db=db.internal:5432/shop\nfixed 2/3 records",
+     "hint": "`config.databaseUrl.split(\"@\")[1]` cho phần host/db. Đếm bản ghi có `email.trim().toLowerCase() !== email`.",
+     "solution": "// src/config.js: dùng chung cho mọi process type\nfunction loadConfig(env) {\n  return { databaseUrl: env.DATABASE_URL, releaseId: env.RELEASE_ID };\n}\n\n// scripts/fix_bad_records.js\nconst config = loadConfig(process.env);\nif (!config.databaseUrl) throw new Error(\"DATABASE_URL is not set\");\n\nconst records = [\n  { id: 1, email: \"A@X.COM\" },\n  { id: 2, email: \"b@y.com\" },\n  { id: 3, email: \" C@Z.com \" }\n];\n\nlet fixed = 0;\nfor (const r of records) {\n  const clean = r.email.trim().toLowerCase();\n  if (clean !== r.email) {\n    r.email = clean;\n    fixed++;\n  }\n}\nconsole.log(`release=${config.releaseId} db=${config.databaseUrl.split(\"@\")[1]}`);\nconsole.log(`fixed ${fixed}/${records.length} records`);"
+    },
+    {
+     "type": "debug-challenge",
+     "title": "Script migration chạy từ laptop",
+     "concepts": [
+      "admin-process",
+      "dependency-isolation",
+      "stdout-logging"
+     ],
+     "language": "shell",
+     "generated_example": true,
+     "instruction": "Đây là script Nam dùng để migrate production. Chọn các dòng làm admin task chạy lệch môi trường của release (Factor XII).",
+     "code": "#!/bin/bash\n# run_migration.sh: chạy trên laptop của Nam\nnpm install -g knex@0.21\ncd ~/Desktop/shop-migrations\nexport DATABASE_URL=\"postgres://admin:P4ss@10.0.3.7:5432/shop\"\nknex migrate:latest\nnode fix_orders.js >> ~/migrate.log",
+     "bugs": [
+      {
+       "line": 3,
+       "explain": "Cài `knex` global với phiên bản tuỳ ý: khác dependency isolation của web (lockfile trong image). Dùng `npx knex` bên trong image của release."
+      },
+      {
+       "line": 4,
+       "explain": "Migration nằm ở repo riêng trên Desktop: admin code không ship cùng app code, dễ lệch với schema mà release đang chạy."
+      },
+      {
+       "line": 5,
+       "explain": "Config dán tay: không phải config của release. Sai một ký tự là migrate nhầm DB; credential còn nằm trong lịch sử shell."
+      },
+      {
+       "line": 7,
+       "explain": "`fix_orders.js` nằm ngoài repo app và chạy trên laptop; output đổ vào file cá nhân nên không vào log stream chung của app. Commit script vào repo, chạy bằng image của release, để output ra stdout cho môi trường gom."
+      }
+     ]
+    },
+    {
+     "type": "quiz",
+     "concepts": [
+      "admin-process"
+     ],
+     "questions": [
+      {
+       "prompt": "Team đề xuất tách migration và script vận hành sang repo `shop-ops` riêng \"cho gọn\". Theo Factor XII?",
+       "options": [
+        {
+         "text": "Hợp lý, vì admin code không phục vụ request của người dùng cuối nên tách riêng cho gọn",
+         "correct": false,
+         "explain": "Không phục vụ request không có nghĩa là được tách. Sách yêu cầu admin code ship cùng app code."
+        },
+        {
+         "text": "Không nên: tách repo gây lệch đồng bộ giữa admin code và app code",
+         "correct": true,
+         "explain": "Đúng. Migration phải khớp đúng phiên bản code trong release; để chung repo thì chúng được build và release cùng nhau."
+        },
+        {
+         "text": "Được, miễn repo riêng cũng có CI",
+         "correct": false,
+         "explain": "CI riêng không giải quyết việc phiên bản migration lệch với phiên bản app đang chạy."
+        }
+       ]
+      },
+      {
+       "prompt": "Web process chạy bằng `node dist/server.js` trong image `orders-api:r42`. Lệnh nào chạy migration đúng chuẩn?",
+       "options": [
+        {
+         "text": "`docker compose run --rm web npx knex migrate:latest`",
+         "correct": true,
+         "explain": "Đúng: cùng image, cùng env, cùng `node_modules` theo lockfile, container tạm tự xoá."
+        },
+        {
+         "text": "SSH vào DB server rồi chạy file `.sql` mới nhất trên nhánh main",
+         "correct": false,
+         "explain": "Nhánh main có thể khác release đang chạy, và cách này bỏ qua config/dependency của release."
+        },
+        {
+         "text": "Thêm `knex migrate:latest` vào lúc mỗi web process khởi động",
+         "correct": false,
+         "explain": "Admin task là one-off process riêng. Gắn vào khởi động web làm mọi replica cùng migrate và làm chậm startup (m08 sẽ bàn)."
+        }
+       ]
+      }
+     ],
+     "generated_example": true
+    }
+   ]
+  },
+  {
+   "title": "Review một runbook vận hành",
+   "minutes": 15,
+   "blocks": [
+    {
+     "type": "text",
+     "text": "Runbook là nơi các vi phạm Factor XI–XII hay ẩn náu: chúng không nằm trong code nên ít ai review. Khi đọc runbook, hỏi hai câu cho mỗi bước:\n\n- **Log:** bước này có giả định log nằm trong file trên một máy cụ thể, hay app tự quản lý file log?\n- **Admin:** lệnh này có chạy trên đúng release, đúng config, đúng dependency của process thường không? Code của nó có nằm trong repo app không?",
+     "generated_example": true
+    },
+    {
+     "type": "debug-challenge",
+     "title": "Tìm vi phạm trong runbook",
+     "concepts": [
+      "stdout-logging",
+      "log-routing",
+      "admin-process"
+     ],
+     "language": "markdown",
+     "generated_example": true,
+     "instruction": "Runbook production của `orders-api`. Chọn các dòng app tự quản lý log hoặc admin task chạy lệch môi trường.",
+     "code": "## Runbook: orders-api (production)\n1. Deploy: kubectl set image deploy/orders-api api=registry/orders-api:r43\n2. Xem log: SSH vào node rồi tail -f /var/log/orders-api/app.log\n3. Nếu đĩa đầy: exec vào container chạy logrotate thủ công\n4. Migration: trên máy dev, git pull main rồi npm run migrate\n5. Tìm lỗi gần đây: trên Grafana/Loki lọc {app=\"orders-api\"} |= \"error\" trong 1h qua\n6. Sửa dữ liệu: dán đoạn SQL trong Slack vào psql production",
+     "bugs": [
+      {
+       "line": 3,
+       "explain": "App ghi logfile trên node: log gắn với một máy, mất khi pod chuyển node. Đọc qua log router/hệ thống phân tích."
+      },
+      {
+       "line": 4,
+       "explain": "Rotate log là việc của môi trường. App/container không nên tự quản lý file log."
+      },
+      {
+       "line": 5,
+       "explain": "`main` có thể khác r43 đang chạy, config và dependency là của máy dev. Chạy migration như one-off process trên release r43."
+      },
+      {
+       "line": 7,
+       "explain": "SQL ad-hoc không nằm trong repo, không có review, không chạy như process của release. Commit thành script rồi chạy bằng image của release."
+      }
+     ]
+    },
+    {
+     "type": "reflect",
+     "prompts": [
+      "Runbook hoặc wiki của team bạn có bước nào giống bước 2, 4 hoặc 6 trong runbook trên không? Ghi lại bước đó.",
+      "Nếu một thành viên mới phải chạy migration lúc 2h sáng, họ chỉ cần một lệnh hay phải hỏi ai đó DB URL?"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Tổng kết và cổng mastery",
+   "minutes": 20,
+   "blocks": [
+    {
+     "type": "recap",
+     "takeaways": [
+      "Log là luồng sự kiện đã gộp, theo thời gian; logfile chỉ là một định dạng đầu ra.",
+      "Mỗi process ghi stdout, không buffer, một sự kiện một dòng (nên là JSON); app không định tuyến, không lưu trữ, không rotate.",
+      "Môi trường bắt, gộp và định tuyến stream tới tail, index/phân tích, lưu trữ dài hạn để tìm kiếm, vẽ xu hướng, cảnh báo.",
+      "Admin task (migration, console, script một lần) chạy như one-off process trên cùng release, config và dependency isolation.",
+      "Admin code nằm trong repo app và ship cùng app code."
+     ]
+    },
+    {
+     "type": "glossary",
+     "terms": [
+      {
+       "en": "Log stream",
+       "vi": "Luồng log",
+       "definition": "Luồng sự kiện đã gộp, sắp theo thời gian, từ output của mọi process và backing service."
+      },
+      {
+       "en": "stdout",
+       "vi": "Đầu ra chuẩn",
+       "definition": "Kênh output mặc định của process; nơi duy nhất app twelve-factor ghi log."
+      },
+      {
+       "en": "Structured logging",
+       "vi": "Log có cấu trúc",
+       "definition": "Mỗi sự kiện là một bản ghi có field cố định (thường là JSON một dòng) để máy parse được."
+      },
+      {
+       "en": "Log router",
+       "vi": "Bộ định tuyến log",
+       "definition": "Thành phần của môi trường (Logplex, Fluentd, Fluent Bit, Vector) đưa stream tới các đích."
+      },
+      {
+       "en": "Realtime tail",
+       "vi": "Theo dõi log trực tiếp",
+       "definition": "Xem stream ngay khi sự kiện phát sinh, ví dụ `kubectl logs -f`."
+      },
+      {
+       "en": "Admin process / one-off process",
+       "vi": "Process quản trị chạy một lần",
+       "definition": "Process chạy tác vụ quản trị (migration, console, script) rồi thoát, trên cùng release và config với process thường."
+      },
+      {
+       "en": "REPL",
+       "vi": "Vòng đọc-chạy-in",
+       "definition": "Shell tương tác để chạy code tuỳ ý, ví dụ `python`, `irb`, `rails console`."
+      },
+      {
+       "en": "Database migration",
+       "vi": "Di trú schema DB",
+       "definition": "Script thay đổi cấu trúc DB theo phiên bản code, ví dụ `rake db:migrate`."
+      }
+     ]
+    },
+    {
+     "type": "mission",
+     "title": "Mission tuần này: log ra stdout và chuẩn hoá cách chạy admin task",
+     "goal": "Đưa một service của team sang structured log ra stdout và có hướng dẫn chạy migration/one-off script bằng image của release.",
+     "steps": [
+      "Kiểm tra một service đang chạy: log đang ghi ra đâu (file, stdout, cả hai) và theo định dạng gì; ghi lại vào ticket.",
+      "Tạo PR bỏ file transport/FileHandler, ghi JSON một dòng ra stdout với field `level`, `msg`, `request_id`; `LOG_LEVEL` đọc từ env.",
+      "Xác nhận trên staging: `kubectl logs` (hoặc `docker compose logs`) thấy JSON, và hệ thống log của team parse được field.",
+      "Viết một trang hướng dẫn ngắn cho team: lệnh chạy migration và one-off script bằng `docker compose run --rm` / `kubectl exec` trên release hiện tại.",
+      "Dời ít nhất một script vận hành đang nằm ngoài repo (laptop, wiki, Slack) vào thư mục `scripts/` của repo app."
+     ],
+     "days": 7,
+     "evidence": "Link PR logging đã merge, ảnh chụp log JSON trên hệ thống log, và link trang hướng dẫn admin process."
+    },
+    {
+     "type": "mastery-check",
+     "title": "Cổng mastery m07",
+     "pass_score": 0.8,
+     "concepts": [
+      "log-stream",
+      "stdout-logging",
+      "log-routing",
+      "admin-process"
+     ],
+     "questions": [
+      {
+       "prompt": "Câu nào đúng về logfile theo Factor XI?",
+       "options": [
+        {
+         "text": "Logfile là nơi chính thức lưu log của app",
+         "correct": false,
+         "explain": "Sách nói logfile \"only an output format\". Nơi lưu là quyết định của môi trường."
+        },
+        {
+         "text": "Logfile chỉ là một định dạng đầu ra, stream mới là bản chất",
+         "correct": true,
+         "explain": "Đúng. Router có thể ghi stream ra file, nhưng đó là một đích, không phải bản chất."
+        },
+        {
+         "text": "Mỗi process nên có logfile riêng để dễ debug",
+         "correct": false,
+         "explain": "Log của app là stream đã gộp từ mọi process; tách file theo process đi ngược ý đó."
+        }
+       ]
+      },
+      {
+       "prompt": "Đoạn cấu hình Python logging dưới đây vi phạm Factor XI ở đâu?",
+       "code": "handler = logging.handlers.RotatingFileHandler(\n    \"/var/log/billing/app.log\", maxBytes=10_000_000, backupCount=5)\nlogging.basicConfig(level=os.environ[\"LOG_LEVEL\"], handlers=[handler])",
+       "options": [
+        {
+         "text": "Đọc `LOG_LEVEL` từ env",
+         "correct": false,
+         "explain": "Mức log khác nhau giữa deploy nên là config trong env. Chỗ này đúng."
+        },
+        {
+         "text": "App tự ghi và tự rotate logfile thay vì ghi stdout",
+         "correct": true,
+         "explain": "Đúng. Thay bằng `logging.StreamHandler(sys.stdout)`; rotate/lưu trữ để môi trường lo."
+        },
+        {
+         "text": "Dùng `basicConfig` thay vì tạo logger riêng cho từng module của app",
+         "correct": false,
+         "explain": "Cách khởi tạo logger không liên quan Factor XI; vấn đề là đích ghi."
+        }
+       ]
+      },
+      {
+       "prompt": "Mô tả nào đúng thứ tự đường đi của một sự kiện log ở production?",
+       "options": [
+        {
+         "text": "Process → file trên đĩa → cron nội bộ của app upload lên Elasticsearch",
+         "correct": false,
+         "explain": "App không được biết hay cấu hình đích lưu trữ."
+        },
+        {
+         "text": "Process → stdout → môi trường bắt và gộp stream → log router → hệ thống phân tích",
+         "correct": true,
+         "explain": "Đúng. Đây là luồng trong sách: capture, collate, route tới đích."
+        },
+        {
+         "text": "Process → log router nhúng trong app → stdout → Loki",
+         "correct": false,
+         "explain": "Router là của execution environment, không nhúng trong app."
+        }
+       ]
+      },
+      {
+       "prompt": "Lợi ích nào **không** đến từ việc đưa log stream vào hệ thống index/phân tích?",
+       "options": [
+        {
+         "text": "Tìm sự kiện cụ thể trong quá khứ",
+         "correct": false,
+         "explain": "Đây là lợi ích sách liệt kê."
+        },
+        {
+         "text": "Cảnh báo khi số lỗi mỗi phút vượt ngưỡng",
+         "correct": false,
+         "explain": "Đây là ví dụ cảnh báo chủ động trong sách."
+        },
+        {
+         "text": "App tự chọn nơi lưu log",
+         "correct": true,
+         "explain": "Đúng (là đáp án không phải lợi ích). Đích lưu trữ không hiển thị và không cấu hình được bởi app."
+        },
+        {
+         "text": "Vẽ xu hướng như số request mỗi phút",
+         "correct": false,
+         "explain": "Đây là ví dụ graphing trends trong sách."
+        }
+       ]
+      },
+      {
+       "prompt": "Vì sao log nên ghi **unbuffered** ra stdout?",
+       "options": [
+        {
+         "text": "Để sự kiện không mất khi process dừng đột ngột",
+         "correct": true,
+         "explain": "Đúng (lý do thực tế; sách chỉ yêu cầu unbuffered). Dòng còn trong buffer có thể mất đúng lúc process gặp sự cố."
+        },
+        {
+         "text": "Để log router đọc được nhanh hơn so với khi app ghi vào file trên đĩa",
+         "correct": false,
+         "explain": "Tốc độ đọc không phải điểm chính; điểm chính là sự kiện ra ngay."
+        },
+        {
+         "text": "Vì stdout không hỗ trợ buffer",
+         "correct": false,
+         "explain": "stdout thường có buffer; app phải chủ động flush/tắt buffer."
+        }
+       ]
+      },
+      {
+       "prompt": "Web process chạy `bundle exec thin start`. Lệnh migration nào đúng Factor XII?",
+       "options": [
+        {
+         "text": "`rake db:migrate` với gem cài toàn hệ thống",
+         "correct": false,
+         "explain": "Bỏ qua dependency isolation mà web đang dùng."
+        },
+        {
+         "text": "`bundle exec rake db:migrate`",
+         "correct": true,
+         "explain": "Đúng, ví dụ nguyên văn của sách: cùng kỹ thuật isolation cho mọi process type."
+        },
+        {
+         "text": "`sudo gem install rake && rake db:migrate`",
+         "correct": false,
+         "explain": "Cài gói global là implicit dependency (m01), khác môi trường của web."
+        }
+       ]
+      },
+      {
+       "prompt": "Đâu **không** phải là admin process theo Factor XII?",
+       "options": [
+        {
+         "text": "Chạy `manage.py migrate`",
+         "correct": false,
+         "explain": "Migration là ví dụ đầu tiên sách nêu."
+        },
+        {
+         "text": "Mở `rails console` để soi dữ liệu trên DB thật",
+         "correct": false,
+         "explain": "REPL/console là admin process."
+        },
+        {
+         "text": "Worker nhận job gửi email từ queue suốt ngày",
+         "correct": true,
+         "explain": "Đúng. Đây là process chạy lâu dài trong process formation (m06), không phải one-off."
+        },
+        {
+         "text": "Chạy `scripts/fix_bad_records.js` đã commit trong repo",
+         "correct": false,
+         "explain": "Script một lần đã commit là admin process."
+        }
+       ]
+      },
+      {
+       "prompt": "Release đang chạy là r43. Bạn cần chạy migration. Cách nào đúng?",
+       "options": [
+        {
+         "text": "Checkout nhánh main trên laptop, đặt DATABASE_URL tay rồi chạy",
+         "correct": false,
+         "explain": "main có thể khác r43; config và dependency là của laptop."
+        },
+        {
+         "text": "Chạy one-off process từ image r43 với config của release",
+         "correct": true,
+         "explain": "Đúng: cùng release, cùng codebase, cùng config với process thường."
+        },
+        {
+         "text": "Build image mới từ main chỉ để chạy migration",
+         "correct": false,
+         "explain": "Image đó không phải release đang chạy; có thể chứa migration chưa sẵn sàng."
+        }
+       ]
+      },
+      {
+       "prompt": "Trong runbook có bước: \"SSH vào node, `tail -f /var/log/api/app.log`\". Vấn đề chính là gì?",
+       "options": [
+        {
+         "text": "Lệnh `tail -f` quá chậm",
+         "correct": false,
+         "explain": "Tốc độ không phải vấn đề; realtime tail là một cách xem stream hợp lệ."
+        },
+        {
+         "text": "Log gắn với file trên một node: chỉ thấy một phần stream và mất khi process chuyển đi",
+         "correct": true,
+         "explain": "Đúng. App đang tự ghi logfile; nên xem stream đã gộp qua môi trường/router."
+        },
+        {
+         "text": "Không được SSH vào production, kể cả khi có sự cố",
+         "correct": false,
+         "explain": "Sách chấp nhận ssh làm cơ chế chạy admin process ở production; vấn đề ở đây là logfile."
+        }
+       ]
+      },
+      {
+       "prompt": "Team muốn chạy script sửa 2.000 đơn hàng lỗi. Đề xuất nào đúng nhất theo Factor XI–XII?",
+       "options": [
+        {
+         "text": "Commit script vào repo app, release cùng app, chạy bằng image của release và log ra stdout",
+         "correct": true,
+         "explain": "Đúng: admin code ship cùng app, chạy như one-off process cùng config/dependency, output vào cùng log stream."
+        },
+        {
+         "text": "Viết script trên laptop, chạy với DATABASE_URL prod, lưu kết quả vào file txt rồi gửi lên kênh Slack của team",
+         "correct": false,
+         "explain": "Lệch môi trường, config dán tay và log ra file riêng."
+        },
+        {
+         "text": "Viết endpoint ẩn `/admin/fix` trong web và gọi bằng curl",
+         "correct": false,
+         "explain": "Biến tác vụ một lần thành code chạy lâu dài trong web process; Factor XII muốn nó là one-off process riêng."
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

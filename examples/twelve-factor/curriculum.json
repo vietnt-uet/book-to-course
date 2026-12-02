@@ -26,10 +26,22 @@
         "dependency-isolation"
       ],
       "objectives": [
-        { "text": "Giải thích mục tiêu của Twelve-Factor (portability, clean contract với hệ điều hành, sẵn sàng continuous deployment) bằng một ví dụ từ service của team.", "bloom": "understand" },
-        { "text": "Phân biệt codebase, app và deploy; nhận diện vi phạm \"một codebase – nhiều app\" hoặc \"một app – nhiều repo\".", "bloom": "understand" },
-        { "text": "Khai báo toàn bộ dependency của một service nhỏ trong manifest (package.json/requirements.txt + lockfile) và cô lập chúng bằng virtualenv/node_modules hoặc container.", "bloom": "apply" },
-        { "text": "Phát hiện implicit dependency (gói hệ thống, curl/ImageMagick) trong một Dockerfile hoặc script setup.", "bloom": "analyze" }
+        {
+          "text": "Giải thích mục tiêu của Twelve-Factor (portability, clean contract với hệ điều hành, sẵn sàng continuous deployment) bằng một ví dụ từ service của team.",
+          "bloom": "understand"
+        },
+        {
+          "text": "Phân biệt codebase, app và deploy; nhận diện vi phạm \"một codebase – nhiều app\" hoặc \"một app – nhiều repo\".",
+          "bloom": "understand"
+        },
+        {
+          "text": "Khai báo toàn bộ dependency của một service nhỏ trong manifest (package.json/requirements.txt + lockfile) và cô lập chúng bằng virtualenv/node_modules hoặc container.",
+          "bloom": "apply"
+        },
+        {
+          "text": "Phát hiện implicit dependency (gói hệ thống, curl/ImageMagick) trong một Dockerfile hoặc script setup.",
+          "bloom": "analyze"
+        }
       ],
       "activities": [
         "hook: \"Máy em chạy được mà!\" — dev mới vào team mất 2 ngày để chạy được service; vì sao?",
@@ -61,10 +73,22 @@
         "backing-service-adapter"
       ],
       "objectives": [
-        { "text": "Phân loại một danh sách giá trị thành config (khác nhau giữa các deploy) hoặc không phải config (internal app config như routes).", "bloom": "understand" },
-        { "text": "Tách mọi credential và resource handle hardcoded ra environment variable trong một service nhỏ, dùng file `.env` không commit cho dev.", "bloom": "apply" },
-        { "text": "Thay một backing service (Postgres local → Postgres managed, SMTP → API email) chỉ bằng đổi config, không sửa code.", "bloom": "apply" },
-        { "text": "So sánh env var độc lập theo từng deploy với cách gom config thành các \"environment\" đặt tên (dev/staging/prod) và chỉ ra vì sao cách sau không scale.", "bloom": "analyze" }
+        {
+          "text": "Phân loại một danh sách giá trị thành config (khác nhau giữa các deploy) hoặc không phải config (internal app config như routes).",
+          "bloom": "understand"
+        },
+        {
+          "text": "Tách mọi credential và resource handle hardcoded ra environment variable trong một service nhỏ, dùng file `.env` không commit cho dev.",
+          "bloom": "apply"
+        },
+        {
+          "text": "Thay một backing service (Postgres local → Postgres managed, SMTP local → dịch vụ SMTP bên thứ ba như Postmark) chỉ bằng đổi config, không sửa code.",
+          "bloom": "apply"
+        },
+        {
+          "text": "So sánh env var độc lập theo từng deploy với cách gom config thành các \"environment\" đặt tên (dev/staging/prod) và chỉ ra vì sao cách sau không scale.",
+          "bloom": "analyze"
+        }
       ],
       "activities": [
         "hook: \"Liệu repo của bạn có thể open-source ngay bây giờ mà không lộ credential nào?\"",
@@ -92,9 +116,18 @@
         "continuous-deployment"
       ],
       "objectives": [
-        { "text": "Mô tả ba khoảng cách dev/prod (thời gian, con người, công cụ) và nhận diện chúng trong quy trình hiện tại của team.", "bloom": "understand" },
-        { "text": "Dựng môi trường dev dùng đúng loại và phiên bản backing service như production bằng Docker Compose.", "bloom": "apply" },
-        { "text": "Đánh giá lập luận \"đã có adapter/ORM nên dev dùng SQLite, prod dùng PostgreSQL cũng được\".", "bloom": "evaluate" }
+        {
+          "text": "Mô tả ba khoảng cách dev/prod (thời gian, con người, công cụ) và nhận diện chúng trong quy trình hiện tại của team.",
+          "bloom": "understand"
+        },
+        {
+          "text": "Dựng môi trường dev dùng đúng loại và phiên bản backing service như production bằng Docker Compose.",
+          "bloom": "apply"
+        },
+        {
+          "text": "Đánh giá lập luận \"đã có adapter/ORM nên dev dùng SQLite, prod dùng PostgreSQL cũng được\".",
+          "bloom": "evaluate"
+        }
       ],
       "activities": [
         "hook: test pass hết ở local với SQLite, lên production PostgreSQL thì query lỗi — chuyện gì đã xảy ra?",
@@ -122,10 +155,22 @@
         "rollback"
       ],
       "objectives": [
-        { "text": "Phân biệt ba giai đoạn build, release, run và đầu ra của mỗi giai đoạn (build artifact, release = build + config, process đang chạy).", "bloom": "understand" },
-        { "text": "Thiết kế một pipeline CI/CD tạo image bất biến, gắn release ID duy nhất và inject config ở bước release.", "bloom": "apply" },
-        { "text": "Thực hiện rollback về release trước mà không cần build lại.", "bloom": "apply" },
-        { "text": "Phân tích một quy trình deploy có \"SSH vào server sửa code nóng\" và chỉ ra những rủi ro mà tách biệt nghiêm ngặt build/release/run loại bỏ.", "bloom": "analyze" }
+        {
+          "text": "Phân biệt ba giai đoạn build, release, run và đầu ra của mỗi giai đoạn (build artifact, release = build + config, process đang chạy).",
+          "bloom": "understand"
+        },
+        {
+          "text": "Thiết kế một pipeline CI/CD tạo image bất biến, gắn release ID duy nhất và inject config ở bước release.",
+          "bloom": "apply"
+        },
+        {
+          "text": "Thực hiện rollback về release trước mà không cần build lại.",
+          "bloom": "apply"
+        },
+        {
+          "text": "Phân tích một quy trình deploy có \"SSH vào server sửa code nóng\" và chỉ ra những rủi ro mà tách biệt nghiêm ngặt build/release/run loại bỏ.",
+          "bloom": "analyze"
+        }
       ],
       "activities": [
         "hook: hotfix trực tiếp trên server production lúc nửa đêm — tuần sau deploy mới thì bug quay lại. Vì sao?",
@@ -154,10 +199,22 @@
         "routing-layer"
       ],
       "objectives": [
-        { "text": "Giải thích vì sao process twelve-factor phải stateless và share-nothing, mọi dữ liệu bền vững nằm trong backing service.", "bloom": "understand" },
-        { "text": "Chuyển session lưu trong memory sang Redis để app chạy đúng khi có nhiều instance sau load balancer.", "bloom": "apply" },
-        { "text": "Đóng gói một web service tự bind port qua biến `PORT` (không cần webserver container inject lúc runtime) và đặt sau một routing layer.", "bloom": "apply" },
-        { "text": "Phân tích một kiến trúc dùng sticky session và filesystem cục bộ để chỉ ra điểm gãy khi scale hoặc restart.", "bloom": "analyze" }
+        {
+          "text": "Giải thích vì sao process twelve-factor phải stateless và share-nothing, mọi dữ liệu bền vững nằm trong backing service.",
+          "bloom": "understand"
+        },
+        {
+          "text": "Chuyển session lưu trong memory sang Redis để app chạy đúng khi có nhiều instance sau load balancer.",
+          "bloom": "apply"
+        },
+        {
+          "text": "Đóng gói một web service tự bind port qua biến `PORT` (không cần webserver container inject lúc runtime) và đặt sau một routing layer.",
+          "bloom": "apply"
+        },
+        {
+          "text": "Phân tích một kiến trúc dùng sticky session và filesystem cục bộ để chỉ ra điểm gãy khi scale hoặc restart.",
+          "bloom": "analyze"
+        }
       ],
       "activities": [
         "hook: người dùng bị đăng xuất ngẫu nhiên sau khi team tăng từ 1 lên 3 instance — vì sao?",
@@ -184,9 +241,18 @@
         "process-manager"
       ],
       "objectives": [
-        { "text": "Mô tả process model: mỗi loại công việc gán cho một process type (web, worker, clock) và process formation là số lượng của từng loại.", "bloom": "understand" },
-        { "text": "Viết Procfile hoặc docker-compose/Kubernetes manifest khai báo web và worker như các process type riêng, rồi scale out từng loại độc lập.", "bloom": "apply" },
-        { "text": "Đánh giá khi nào scale out bằng thêm process tốt hơn scale up một VM/uberprocess lớn hơn.", "bloom": "evaluate" }
+        {
+          "text": "Mô tả process model: mỗi loại công việc gán cho một process type (web, worker, clock) và process formation là số lượng của từng loại.",
+          "bloom": "understand"
+        },
+        {
+          "text": "Viết Procfile hoặc docker-compose/Kubernetes manifest khai báo web và worker như các process type riêng, rồi scale out từng loại độc lập.",
+          "bloom": "apply"
+        },
+        {
+          "text": "Đánh giá khi nào scale out bằng thêm process tốt hơn scale up một VM/uberprocess lớn hơn.",
+          "bloom": "evaluate"
+        }
       ],
       "activities": [
         "hook: API chậm vì gửi email ngay trong request — có nên mua server to hơn?",
@@ -213,10 +279,22 @@
         "admin-process"
       ],
       "objectives": [
-        { "text": "Giải thích vì sao log là luồng sự kiện theo thời gian và logfile chỉ là một định dạng đầu ra.", "bloom": "understand" },
-        { "text": "Chuyển một app từ ghi logfile sang structured logging ra stdout và định tuyến log qua log router (Fluent Bit/Vector) tới hệ thống phân tích.", "bloom": "apply" },
-        { "text": "Chạy migration và one-off script như admin process trong cùng release, cùng config và dependency isolation với process thường.", "bloom": "apply" },
-        { "text": "Phân tích một runbook vận hành để chỉ ra chỗ app tự quản lý log hoặc admin task chạy lệch môi trường.", "bloom": "analyze" }
+        {
+          "text": "Giải thích vì sao log là luồng sự kiện theo thời gian và logfile chỉ là một định dạng đầu ra.",
+          "bloom": "understand"
+        },
+        {
+          "text": "Chuyển một app từ ghi logfile sang structured logging ra stdout và định tuyến log qua log router (Fluent Bit/Vector) tới hệ thống phân tích.",
+          "bloom": "apply"
+        },
+        {
+          "text": "Chạy migration và one-off script như admin process trong cùng release, cùng config và dependency isolation với process thường.",
+          "bloom": "apply"
+        },
+        {
+          "text": "Phân tích một runbook vận hành để chỉ ra chỗ app tự quản lý log hoặc admin task chạy lệch môi trường.",
+          "bloom": "analyze"
+        }
       ],
       "activities": [
         "hook: sự cố production, cần tìm log của 1 request đi qua 4 pod đã bị xoá — log ở đâu?",
@@ -243,10 +321,22 @@
         "crash-only-design"
       ],
       "objectives": [
-        { "text": "Giải thích vì sao process phải dùng-xong-bỏ (khởi động nhanh, tắt êm) và mối liên hệ với elastic scaling và deploy nhanh.", "bloom": "understand" },
-        { "text": "Cài đặt xử lý SIGTERM cho web process (ngừng nhận request, hoàn tất request đang chạy) và worker (trả job về queue).", "bloom": "apply" },
-        { "text": "Thiết kế job idempotent/reentrant để chạy lại an toàn khi worker chết giữa chừng.", "bloom": "create" },
-        { "text": "Đánh giá một service theo tiêu chí crash-only: điều gì xảy ra khi process bị kill -9 hoặc node mất điện.", "bloom": "evaluate" }
+        {
+          "text": "Giải thích vì sao process phải dùng-xong-bỏ (khởi động nhanh, tắt êm) và mối liên hệ với elastic scaling và deploy nhanh.",
+          "bloom": "understand"
+        },
+        {
+          "text": "Cài đặt xử lý SIGTERM cho web process (ngừng nhận request, hoàn tất request đang chạy) và worker (trả job về queue).",
+          "bloom": "apply"
+        },
+        {
+          "text": "Thiết kế job idempotent/reentrant để chạy lại an toàn khi worker chết giữa chừng.",
+          "bloom": "create"
+        },
+        {
+          "text": "Đánh giá một service theo tiêu chí crash-only: điều gì xảy ra khi process bị kill -9 hoặc node mất điện.",
+          "bloom": "evaluate"
+        }
       ],
       "activities": [
         "hook: mỗi lần rolling deploy lại có vài request 502 và vài email bị gửi hai lần — vì sao?",

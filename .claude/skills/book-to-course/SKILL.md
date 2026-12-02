@@ -25,12 +25,12 @@ description: Biến một cuốn sách (PDF/EPUB/TXT/MD) thành khóa học HTML
 3. **synthesize**: gọi `book-analyst` ở chế độ tổng hợp → `concept-graph.json`, `big-ideas.md`. Sau đó chạy `python scripts/graph.py levels work/<slug>`: điền tầng kim tự tháp cho mỗi khái niệm; nếu báo chu trình, gọi lại agent để gỡ cạnh sai.
 4. **curriculum**: gọi `curriculum-designer` → `curriculum.json`. Sau đó chạy `python scripts/graph.py check work/<slug>`; lỗi nào cũng phải sửa (gửi lại danh sách lỗi cho agent) trước khi sang trạm 5.
 5. **lessons**: với mỗi module, gọi `lesson-builder` (song song) → `lessons/MM.json`.
-6. **review**: gọi `quality-reviewer` cho mỗi bài; bài bị trả về được sửa bởi `lesson-builder`, tối đa 2 vòng. Ghi `review/MM.md`.
-7. **build**: `python scripts/build_site.py work/<slug> courses/<slug>`.
+6. **review**: chạy `python scripts/lint_lessons.py work/<slug>/lessons/*.json --curriculum work/<slug>/curriculum.json`, rồi gọi `quality-reviewer` cho mỗi bài (song song); bài `REVISE` được gửi lại `lesson-builder` kèm `review/mNN.md`, tối đa 2 vòng. Ghi `review/mNN.md`.
+7. **build**: `python scripts/build_site.py work/<slug> courses/<slug>`, rồi nếu có Node + Playwright: `node tests/smoke.js courses/<slug>` (lỗi JS, sơ đồ Mermaid hỏng, tràn ngang trên điện thoại). Sửa bài có lỗi rồi build lại.
 8. Báo người dùng đường dẫn `courses/<slug>/index.html`, số module, tổng thời lượng, và những cảnh báo reviewer còn lại.
 
 ## Cài đặt
 `pip install -r requirements.txt` (một lần).
 
 ## Trạng thái hiện tại
-Trạm 1–4 chạy được (bước 2). Trạm 5–7 (runtime, lesson, review, build) xây ở bước 3.
+Trạm 1–7 chạy được. Trạm 8 (`/course-feedback`) xây ở bước 4.

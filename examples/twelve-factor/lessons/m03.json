@@ -1,0 +1,797 @@
+{
+ "module": "m03",
+ "title": "Dev/prod parity: thu hẹp khoảng cách để deploy liên tục (Factor X)",
+ "objectives": [
+  "Mô tả ba khoảng cách dev/prod (thời gian, con người, công cụ) và nhận diện chúng trong quy trình hiện tại của team.",
+  "Dựng môi trường dev dùng đúng loại và phiên bản backing service như production bằng Docker Compose.",
+  "Đánh giá lập luận \"đã có adapter/ORM nên dev dùng SQLite, prod dùng PostgreSQL cũng được\"."
+ ],
+ "sections": [
+  {
+   "title": "Ba khoảng cách giữa dev và prod",
+   "minutes": 22,
+   "blocks": [
+    {
+     "type": "hook",
+     "question": "Test pass 100% ở local với SQLite, lên production PostgreSQL thì query lỗi. Chuyện gì đã xảy ra?",
+     "text": "Ở m02 bạn đã học: DB chỉ là một **attached resource** gắn qua `DATABASE_URL`. Vậy đổi SQLite sang PostgreSQL chỉ là đổi URL... đúng không? Factor X trả lời: *không hẳn*. Đoán trước khi đọc tiếp."
+    },
+    {
+     "type": "text",
+     "title": "Ba khoảng cách",
+     "text": "Sách gọi môi trường **development** là nơi dev sửa code trên một *deploy* local, còn **production** là deploy mà người dùng thật truy cập. Giữa hai nơi này thường có 3 khoảng cách:\n\n- **Time gap**: code mất ngày, tuần, thậm chí tháng mới lên production.\n- **Personnel gap**: dev viết code, ops engineer deploy.\n- **Tools gap**: dev dùng Nginx, SQLite, OS X; production dùng Apache, MySQL, Linux.",
+     "source": {
+      "chapter": "11",
+      "excerpt": "These gaps manifest in three areas:"
+     }
+    },
+    {
+     "type": "diagram",
+     "title": "App truyền thống vs twelve-factor",
+     "mermaid": "flowchart LR\n  subgraph T[\"App truyền thống\"]\n    T1[\"Thời gian: vài tuần giữa các deploy\"]\n    T2[\"Con người: dev viết, ops deploy\"]\n    T3[\"Công cụ: dev và prod khác stack\"]\n  end\n  subgraph F[\"Twelve-factor app\"]\n    F1[\"Thời gian: vài giờ\"]\n    F2[\"Con người: cùng một người viết và deploy\"]\n    F3[\"Công cụ: giống nhau nhiều nhất có thể\"]\n  end\n  T1 --> F1\n  T2 --> F2\n  T3 --> F3",
+     "caption": "Bảng so sánh của sách: Weeks → Hours, Different people → Same people, Divergent → As similar as possible.",
+     "source": {
+      "chapter": "11",
+      "excerpt": "Time between deploys"
+     }
+    },
+    {
+     "type": "story",
+     "title": "Hai team, một sản phẩm",
+     "text": "**Team A** gom code 2 tuần rồi mới release. Ngày release, dev viết ticket bàn giao cho ops; ops deploy lúc 22h. Dev máy Mac chạy SQLite, production chạy PostgreSQL trên Linux. Sáng hôm sau có 3 bug: một query dùng kiểu dữ liệu SQLite chấp nhận nhưng PostgreSQL từ chối. Dev không nhớ nổi đã viết đoạn đó tuần nào.\n\n**Team B** merge PR nhỏ vài lần mỗi ngày. Người viết PR tự bấm deploy và mở dashboard theo dõi 15 phút. Dev chạy PostgreSQL 16 bằng Docker y như production. Khi có lỗi, diff chỉ vài chục dòng, người viết vẫn nhớ rõ ngữ cảnh, sửa trong 20 phút.",
+     "moral": "Khoảng cách càng nhỏ, lỗi càng ít và càng dễ sửa.",
+     "generated_example": true
+    },
+    {
+     "type": "sort-match",
+     "title": "Đây là khoảng cách nào?",
+     "mode": "sort",
+     "concepts": [
+      "dev-prod-gap"
+     ],
+     "instruction": "Xếp từng tình huống vào đúng loại khoảng cách dev/prod.",
+     "categories": [
+      "Time gap",
+      "Personnel gap",
+      "Tools gap"
+     ],
+     "items": [
+      {
+       "text": "Feature branch sống 3 tuần mới được merge và release",
+       "answer": "Time gap"
+      },
+      {
+       "text": "Release chỉ diễn ra vào cuối mỗi sprint",
+       "answer": "Time gap"
+      },
+      {
+       "text": "Dev không có quyền xem log production, phải nhờ ops",
+       "answer": "Personnel gap"
+      },
+      {
+       "text": "Team ops riêng chạy script deploy theo ticket của dev",
+       "answer": "Personnel gap"
+      },
+      {
+       "text": "Local dùng SQLite, production dùng PostgreSQL",
+       "answer": "Tools gap"
+      },
+      {
+       "text": "Dev chạy macOS + Node 18, server chạy Linux + Node 20",
+       "answer": "Tools gap"
+      }
+     ],
+     "generated_example": true
+    },
+    {
+     "type": "self-assess",
+     "title": "Team của bạn đang ở đâu?",
+     "statements": [
+      "Time gap: code thường lên production trong vòng vài giờ sau khi merge",
+      "Personnel gap: người viết code tự deploy và theo dõi nó trên production",
+      "Tools gap: local dùng cùng loại và cùng phiên bản DB/cache/queue như production"
+     ],
+     "scale": [
+      "1 - Rất xa",
+      "2",
+      "3",
+      "4",
+      "5 - Như twelve-factor"
+     ],
+     "interpretation": "Ghi lại điểm từng dòng. Dòng nào ≤ 2 là khoảng cách cần ưu tiên thu hẹp, bạn sẽ dùng nó cho mission cuối bài."
+    }
+   ]
+  },
+  {
+   "title": "Parity phục vụ continuous deployment",
+   "minutes": 22,
+   "blocks": [
+    {
+     "type": "concept-map",
+     "title": "Bản đồ Factor X",
+     "nodes": [
+      {
+       "id": "deploy",
+       "label": "Deploy (m01)",
+       "detail": "Một instance đang chạy của app: local của dev, staging, production."
+      },
+      {
+       "id": "gap",
+       "label": "Dev/prod gap",
+       "detail": "Ba khoảng cách: thời gian, con người, công cụ."
+      },
+      {
+       "id": "time",
+       "label": "Time gap",
+       "detail": "Code mất ngày/tuần/tháng mới lên production."
+      },
+      {
+       "id": "people",
+       "label": "Personnel gap",
+       "detail": "Dev viết, ops deploy."
+      },
+      {
+       "id": "tools",
+       "label": "Tools gap",
+       "detail": "Stack dev khác stack production."
+      },
+      {
+       "id": "parity",
+       "label": "Dev/prod parity",
+       "detail": "Giữ dev, staging, production giống nhau nhiều nhất có thể."
+      },
+      {
+       "id": "bs",
+       "label": "Backing service (m02)",
+       "detail": "DB, queue, cache: nơi parity đặc biệt quan trọng."
+      },
+      {
+       "id": "cd",
+       "label": "Continuous deployment",
+       "detail": "Deploy vài giờ, thậm chí vài phút sau khi viết code."
+      }
+     ],
+     "edges": [
+      {
+       "from": "deploy",
+       "to": "gap",
+       "label": "giữa các deploy có"
+      },
+      {
+       "from": "gap",
+       "to": "time",
+       "label": "gồm"
+      },
+      {
+       "from": "gap",
+       "to": "people",
+       "label": "gồm"
+      },
+      {
+       "from": "gap",
+       "to": "tools",
+       "label": "gồm"
+      },
+      {
+       "from": "gap",
+       "to": "parity",
+       "label": "thu hẹp thành"
+      },
+      {
+       "from": "bs",
+       "to": "parity",
+       "label": "cùng loại, cùng phiên bản"
+      },
+      {
+       "from": "parity",
+       "to": "cd",
+       "label": "cho phép"
+      }
+     ]
+    },
+    {
+     "type": "text",
+     "title": "Mục tiêu thật sự: continuous deployment",
+     "text": "Factor X không phải để môi trường \"đẹp\". Sách nói rõ: twelve-factor app được **thiết kế cho continuous deployment** bằng cách giữ khoảng cách dev và production nhỏ. Mỗi khoảng cách có cách thu hẹp riêng: deploy sau vài giờ hoặc vài phút; người viết code tham gia deploy và quan sát hành vi trên production; giữ dev và production giống nhau nhiều nhất có thể.",
+     "source": {
+      "chapter": "11",
+      "excerpt": "by keeping the gap between development and production small."
+     }
+    },
+    {
+     "type": "visual-explainer",
+     "title": "Thu hẹp từng khoảng cách trong team backend",
+     "generated_example": true,
+     "steps": [
+      {
+       "title": "1. Time gap: PR nhỏ, deploy ngay",
+       "text": "Chia feature thành PR dưới ~300 dòng. Merge vào main là pipeline tự deploy staging, rồi production. Từ \"cuối sprint\" xuống \"trong ngày\".",
+       "mermaid": "flowchart LR\n  A[\"PR nhỏ\"] --> B[\"Merge main\"] --> C[\"CI test\"] --> D[\"Deploy staging\"] --> E[\"Deploy production\"]"
+      },
+      {
+       "title": "2. Personnel gap: you build it, you watch it",
+       "text": "Người viết PR là người bấm deploy (hoặc theo dõi auto-deploy) và nhìn dashboard lỗi 500, latency trong 15 phút đầu. Ops chuyển sang xây công cụ, không làm người gác cổng.",
+       "mermaid": "flowchart LR\n  Dev[\"Dev viết code\"] --> Dep[\"Dev deploy\"] --> Watch[\"Dev theo dõi metrics/log\"] --> Dev"
+      },
+      {
+       "title": "3. Tools gap: cùng stack ở mọi nơi",
+       "text": "Local chạy PostgreSQL, Redis bằng Docker đúng phiên bản production. Chung một Dockerfile, chung OS base image.",
+       "code": "# .env.example\n# PostgreSQL 16.2 như prod\nDATABASE_URL=postgres://app:app@localhost:5432/app\n# Redis 7.2 như prod\nREDIS_URL=redis://localhost:6379/0"
+      }
+     ]
+    },
+    {
+     "type": "quiz",
+     "title": "Kiểm tra nhanh",
+     "concepts": [
+      "dev-prod-gap",
+      "dev-prod-parity",
+      "continuous-deployment"
+     ],
+     "questions": [
+      {
+       "prompt": "Team bạn có đủ dev/prod parity về công cụ, nhưng release vẫn gom 1 tháng một lần. Khoảng cách nào còn lớn nhất?",
+       "options": [
+        {
+         "text": "Tools gap",
+         "correct": false,
+         "explain": "Sai: đề bài cho biết stack đã giống nhau, nên tools gap đã nhỏ."
+        },
+        {
+         "text": "Time gap",
+         "correct": true,
+         "explain": "Đúng: code chờ cả tháng mới lên production chính là time gap. Sách muốn nó tính bằng giờ."
+        },
+        {
+         "text": "Personnel gap",
+         "correct": false,
+         "explain": "Chưa chắc: đề không nói ai deploy. Vấn đề hiển nhiên là thời gian chờ."
+        }
+       ]
+      },
+      {
+       "prompt": "Theo sách, vì sao twelve-factor app cố giữ khoảng cách dev/prod nhỏ?",
+       "options": [
+        {
+         "text": "Để tiết kiệm chi phí server cho môi trường dev",
+         "correct": false,
+         "explain": "Sai: sách không nói về chi phí server. Chạy service thật ở local thậm chí tốn hơn một chút."
+        },
+        {
+         "text": "Để ops engineer có ít việc hơn",
+         "correct": false,
+         "explain": "Sai: đây không phải lý do sách đưa ra."
+        },
+        {
+         "text": "Vì app được thiết kế cho continuous deployment",
+         "correct": true,
+         "explain": "Đúng: \"designed for continuous deployment by keeping the gap between development and production small\"."
+        }
+       ]
+      },
+      {
+       "prompt": "Cách nào thu hẹp **personnel gap** theo đúng tinh thần sách?",
+       "options": [
+        {
+         "text": "Dev viết code xong giao ticket cho ops deploy cuối tuần",
+         "correct": false,
+         "explain": "Sai: đây chính là personnel gap: \"Developers write code, ops engineers deploy it.\""
+        },
+        {
+         "text": "Người viết code tham gia deploy và theo dõi hành vi của code trên production",
+         "correct": true,
+         "explain": "Đúng: \"developers who wrote code are closely involved in deploying it and watching its behavior in production\"."
+        },
+        {
+         "text": "Tuyển thêm ops engineer chuyên trách deploy",
+         "correct": false,
+         "explain": "Sai: vẫn tách người viết và người deploy, khoảng cách không đổi."
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "reflect",
+     "title": "Nghĩ về team của bạn",
+     "prompts": [
+      "Lần gần nhất một bug chỉ xuất hiện ở production, nguyên nhân rơi vào khoảng cách nào?",
+      "Nếu team của bạn deploy mỗi ngày thay vì mỗi sprint, điều gì sẽ phải thay đổi đầu tiên?"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Backing service: cùng loại, cùng phiên bản",
+   "minutes": 23,
+   "blocks": [
+    {
+     "type": "text",
+     "title": "Cám dỗ của service nhẹ",
+     "text": "Nhiều thư viện có **adapter** cho nhiều loại backing service: ActiveRecord hỗ trợ MySQL, PostgreSQL, SQLite; Celery hỗ trợ RabbitMQ, Beanstalkd, Redis. Vì thế dev thường muốn dùng SQLite ở local, PostgreSQL ở production; hoặc cache trong memory ở dev, Memcached ở production.\n\nSách khẳng định: developer twelve-factor **cưỡng lại cám dỗ** dùng backing service khác nhau giữa dev và production, *kể cả khi adapter về lý thuyết đã che hết khác biệt*.",
+     "source": {
+      "chapter": "11",
+      "excerpt": "resists the urge to use different backing services between development and production"
+     }
+    },
+    {
+     "type": "diagram",
+     "title": "Adapter che được API, không che được hành vi",
+     "mermaid": "flowchart LR\n  Code[\"Code + ORM\"] --> Ad[\"Adapter\"]\n  Ad -->|dev| S[(\"SQLite\")]\n  Ad -->|prod| P[(\"PostgreSQL\")]\n  S --> OK[\"Test pass\"]\n  P --> ERR[\"Lỗi: type check, JSON, lock, collation\"]",
+     "caption": "Những \"tiny incompatibilities\" khiến code đã pass test ở dev hoặc staging lại fail ở production.",
+     "source": {
+      "chapter": "11",
+      "excerpt": "tiny incompatibilities crop up"
+     },
+     "generated_example": true
+    },
+    {
+     "type": "text",
+     "title": "Chi phí chạy service thật đã rất thấp",
+     "text": "Sách nhận xét service nhẹ ở local \"less compelling than they once were\". Memcached, PostgreSQL, RabbitMQ cài dễ qua Homebrew, apt-get; hoặc dùng Docker, Vagrant để môi trường local gần giống production. Chi phí này **thấp so với lợi ích** của parity và continuous deployment.\n\nAdapter vẫn hữu ích để chuyển sang service mới dễ dàng. Nhưng mọi deploy (dev, staging, production) phải dùng **cùng loại và cùng phiên bản** của từng backing service.",
+     "source": {
+      "chapter": "11",
+      "excerpt": "should be using the same type and version of each of the backing services."
+     }
+    },
+    {
+     "type": "code-lab",
+     "title": "Viết docker-compose.yml đúng phiên bản production",
+     "language": "yaml",
+     "concepts": [
+      "dev-prod-parity"
+     ],
+     "task": "Production chạy **PostgreSQL 16.2** và **Redis 7.2**. Sửa file để app ở local dùng đúng hai service này (pin đúng tag image), nối qua env var như đã học ở m02, rồi chạy test suite trên đó.",
+     "code": "# docker-compose.yml cho môi trường dev\n# Production đang chạy: PostgreSQL 16.2, Redis 7.2\nservices:\n  app:\n    build: .\n    environment:\n      DATABASE_URL: sqlite:///tmp/dev.db\n    # TODO: thêm db (postgres) và cache (redis) đúng phiên bản production\n",
+     "hint": "Thêm hai service `db` (image `postgres:16.2`) và `cache` (image `redis:7.2`). Trong `app`, `DATABASE_URL` trỏ tới host `db`, `REDIS_URL` trỏ tới host `cache`. Không dùng tag `latest`. Postgres cần vài giây mới nhận kết nối: thêm `healthcheck` (`pg_isready`) và `depends_on` với `condition: service_healthy`.",
+     "solution": "services:\n  app:\n    build: .\n    environment:\n      DATABASE_URL: postgres://app:app@db:5432/app\n      REDIS_URL: redis://cache:6379/0\n    depends_on:\n      db:\n        condition: service_healthy\n      cache:\n        condition: service_started\n  db:\n    image: postgres:16.2\n    environment:\n      POSTGRES_USER: app\n      POSTGRES_PASSWORD: app\n      POSTGRES_DB: app\n    healthcheck:\n      test: [\"CMD-SHELL\", \"pg_isready -U app\"]\n      interval: 2s\n      retries: 15\n  cache:\n    image: redis:7.2\n",
+     "run_locally": "docker compose up -d --wait db cache && docker compose run --rm app npm test\n# Kiểm tra phiên bản khớp production:\ndocker compose exec db psql -U app -c 'SHOW server_version;'\ndocker compose exec cache redis-server --version",
+     "generated_example": true
+    },
+    {
+     "type": "code-lab",
+     "title": "Script kiểm tra parity",
+     "language": "javascript",
+     "concepts": [
+      "dev-prod-parity",
+      "dev-prod-gap"
+     ],
+     "task": "Script đọc danh sách backing service của dev và production từ env var. Hiện nó chỉ so **loại** service. Hãy sửa để: (1) so cả **phiên bản**, in `KHÁC PHIÊN BẢN (dev vs prod)`; (2) cuối cùng in `Parity: PASS` hoặc `Parity: FAIL (N lỗi)`.",
+     "code": "// Mỗi biến có dạng role=type:version, phân tách bằng dấu phẩy\nfunction parse(str) {\n  const out = {};\n  for (const pair of str.split(',')) {\n    const [role, svc] = pair.split('=');\n    const [type, version] = svc.split(':');\n    out[role] = { type, version };\n  }\n  return out;\n}\n\nconst dev = parse(process.env.DEV_SERVICES);\nconst prod = parse(process.env.PROD_SERVICES);\n\nfor (const role of Object.keys(prod)) {\n  const d = dev[role], p = prod[role];\n  if (d.type !== p.type) {\n    console.log(`${role}: KHÁC LOẠI (${d.type} vs ${p.type})`);\n  } else {\n    console.log(`${role}: OK`); // TODO: chưa so phiên bản!\n  }\n}\n// TODO: in dòng tổng kết Parity: PASS hoặc Parity: FAIL (N lỗi)",
+     "env": {
+      "DEV_SERVICES": "db=sqlite:3.45,cache=redis:7.0,queue=rabbitmq:3.13",
+      "PROD_SERVICES": "db=postgres:16.2,cache=redis:7.2,queue=rabbitmq:3.13"
+     },
+     "expected_output": "db: KHÁC LOẠI (sqlite vs postgres)\ncache: KHÁC PHIÊN BẢN (7.0 vs 7.2)\nqueue: OK\nParity: FAIL (2 lỗi)",
+     "hint": "Thêm một nhánh `else if (d.version !== p.version)` trước nhánh OK, và một biến đếm `problems` tăng ở mỗi nhánh lỗi.",
+     "solution": "function parse(str) {\n  const out = {};\n  for (const pair of str.split(',')) {\n    const [role, svc] = pair.split('=');\n    const [type, version] = svc.split(':');\n    out[role] = { type, version };\n  }\n  return out;\n}\n\nconst dev = parse(process.env.DEV_SERVICES);\nconst prod = parse(process.env.PROD_SERVICES);\nlet problems = 0;\n\nfor (const role of Object.keys(prod)) {\n  const d = dev[role], p = prod[role];\n  if (!d) {\n    console.log(`${role}: THIẾU ở dev`);\n    problems++;\n  } else if (d.type !== p.type) {\n    console.log(`${role}: KHÁC LOẠI (${d.type} vs ${p.type})`);\n    problems++;\n  } else if (d.version !== p.version) {\n    console.log(`${role}: KHÁC PHIÊN BẢN (${d.version} vs ${p.version})`);\n    problems++;\n  } else {\n    console.log(`${role}: OK`);\n  }\n}\nconsole.log(problems === 0 ? 'Parity: PASS' : `Parity: FAIL (${problems} lỗi)`);",
+     "generated_example": true
+    },
+    {
+     "type": "debug-challenge",
+     "title": "docker-compose.yml \"cho nhanh\"",
+     "language": "yaml",
+     "concepts": [
+      "dev-prod-parity"
+     ],
+     "instruction": "Production chạy PostgreSQL 16.2 và Redis 7.2. Tìm 4 dòng phá vỡ dev/prod parity.",
+     "code": "services:\n  app:\n    build: .\n    environment:\n      DATABASE_URL: sqlite:///tmp/dev.db\n      CACHE_URL: memory://\n    depends_on:\n      - db\n  db:\n    image: postgres:latest\n  cache:\n    image: redis:6",
+     "bugs": [
+      {
+       "line": 5,
+       "explain": "App dùng SQLite trong khi production dùng PostgreSQL: khác loại backing service (tools gap). Service `db` khai báo nhưng không được dùng. Sửa: `postgres://...@db:5432/app`."
+      },
+      {
+       "line": 6,
+       "explain": "Cache trong memory của process thay cho Redis: đúng ví dụ \"local process memory for caching\" mà sách cảnh báo. Sửa: `REDIS_URL: redis://cache:6379/0`."
+      },
+      {
+       "line": 10,
+       "explain": "Tag `latest` không cố định phiên bản: hôm nay có thể là 17.x, khác 16.2 của production. Sửa: `postgres:16.2`."
+      },
+      {
+       "line": 12,
+       "explain": "Redis 6 khác Redis 7.2 của production: cùng loại nhưng khác phiên bản. Sửa: `redis:7.2`."
+      }
+     ],
+     "generated_example": true
+    },
+    {
+     "type": "scenario",
+     "title": "Đề xuất: bỏ Redis ở local cho nhanh",
+     "concepts": [
+      "dev-prod-parity",
+      "backing-service-adapter"
+     ],
+     "generated_example": true,
+     "intro": "Sprint planning. Một dev trong team đề xuất: \"Thư viện cache có adapter memory. Khi dev mình dùng in-memory cache thay Redis cho máy nhẹ, prod vẫn Redis. Adapter lo hết rồi.\" Bạn là lead.",
+     "start": "propose",
+     "nodes": {
+      "propose": {
+       "text": "Bạn phản hồi thế nào?",
+       "choices": [
+        {
+         "text": "Đồng ý, adapter đã trừu tượng hóa mọi khác biệt",
+         "next": "accept",
+         "feedback": "Đây đúng là lập luận sách bác bỏ: adapter che API, không che hết hành vi."
+        },
+        {
+         "text": "Hỏi dev: máy nặng ở điểm nào? Đề xuất chạy Redis 7.2 trong Docker Compose",
+         "next": "investigate",
+         "feedback": "Tốt: giải quyết nỗi đau thật (máy chậm) mà giữ parity."
+        },
+        {
+         "text": "Cho phép, nhưng yêu cầu staging phải dùng Redis",
+         "next": "compromise",
+         "feedback": "Một nửa giải pháp: lỗi sẽ được bắt muộn hơn, ở staging."
+        }
+       ]
+      },
+      "accept": {
+       "text": "Hai tuần sau, một feature dùng TTL và `INCR` để rate-limit. Test local pass. Trên production, key hết hạn khác cách in-memory cache xử lý và rate-limit chặn nhầm khách hàng. Rollback, mất nửa ngày điều tra.",
+       "choices": [
+        {
+         "text": "Rút kinh nghiệm: quay lại dùng Redis ở mọi môi trường",
+         "next": "bad_end",
+         "feedback": "Sửa được, nhưng đã trả giá bằng sự cố thật."
+        }
+       ]
+      },
+      "compromise": {
+       "text": "Lỗi TTL được phát hiện ở staging, sau khi PR đã merge. Dev phải quay lại sửa một feature đã \"xong\" từ hôm trước. Team bắt đầu ngại deploy thường xuyên.",
+       "choices": [
+        {
+         "text": "Chấp nhận, ít ra production không lỗi",
+         "next": "ok_end",
+         "feedback": "Production an toàn nhưng friction tăng, đúng thứ sách nói làm giảm continuous deployment."
+        },
+        {
+         "text": "Chuyển local sang Redis 7.2 qua Docker",
+         "next": "investigate",
+         "feedback": "Muộn còn hơn không: đóng nốt tools gap."
+        }
+       ]
+      },
+      "investigate": {
+       "text": "Hóa ra Redis chỉ dùng ~10 MB RAM; thứ làm máy chậm là 6 container không cần thiết. Bạn tách profile Compose: `db` + `cache` luôn chạy, phần khác tùy chọn. Redis 7.2 chạy ở cả dev, staging, prod.",
+       "choices": [
+        {
+         "text": "Thêm script kiểm tra parity vào CI",
+         "next": "good_end",
+         "feedback": "Tự động hóa để parity không bị trôi theo thời gian."
+        }
+       ]
+      },
+      "good_end": {
+       "text": "Lỗi TTL được bắt ngay khi chạy test ở local. Team giữ nhịp deploy nhiều lần mỗi ngày.",
+       "outcome": "good"
+      },
+      "ok_end": {
+       "text": "Không có sự cố production, nhưng vòng phản hồi dài thêm một ngày và team deploy thưa dần.",
+       "outcome": "ok"
+      },
+      "bad_end": {
+       "text": "Sự cố production, mất niềm tin của khách hàng và nửa ngày công. Bài học đắt cho một khoản tiết kiệm 10 MB RAM.",
+       "outcome": "bad"
+      }
+     }
+    },
+    {
+     "type": "quiz",
+     "title": "Đánh giá lập luận adapter",
+     "concepts": [
+      "dev-prod-parity",
+      "backing-service-adapter"
+     ],
+     "questions": [
+      {
+       "prompt": "\"Mình dùng ORM có adapter nên dev SQLite, prod PostgreSQL là ổn.\" Nhận định nào đúng nhất?",
+       "options": [
+        {
+         "text": "Ổn, vì adapter được thiết kế chính xác cho việc này",
+         "correct": false,
+         "explain": "Sai: sách nói rõ phải cưỡng lại cám dỗ này \"even when adapters theoretically abstract away any differences\"."
+        },
+        {
+         "text": "Không ổn: khác biệt nhỏ giữa hai service vẫn lọt qua, khiến code pass test ở dev lại fail ở production",
+         "correct": true,
+         "explain": "Đúng: \"tiny incompatibilities crop up\", và friction này làm giảm continuous deployment."
+        },
+        {
+         "text": "Ổn, miễn là staging dùng PostgreSQL giống production để bắt lỗi trước khi release",
+         "correct": false,
+         "explain": "Chưa đủ: sách yêu cầu *mọi* deploy, gồm cả môi trường dev, dùng cùng loại và phiên bản."
+        }
+       ]
+      },
+      {
+       "prompt": "Vậy adapter còn có ích không?",
+       "options": [
+        {
+         "text": "Có: giúp chuyển sang backing service mới tương đối dễ dàng",
+         "correct": true,
+         "explain": "Đúng: \"Adapters to different backing services are still useful, because they make porting to new backing services relatively painless.\""
+        },
+        {
+         "text": "Không: adapter chỉ khuyến khích dùng service khác nhau, nên loại bỏ hẳn khỏi codebase",
+         "correct": false,
+         "explain": "Sai: sách nói adapter vẫn hữu ích, chỉ không được dùng để biện minh cho việc khác service."
+        },
+        {
+         "text": "Chỉ có ích trong môi trường dev",
+         "correct": false,
+         "explain": "Sai: giá trị của adapter là khi port sang service mới, không phải để dev dùng service khác."
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Tổng kết và cổng module",
+   "minutes": 23,
+   "blocks": [
+    {
+     "type": "flashcards",
+     "title": "Ôn nhanh",
+     "cards": [
+      {
+       "front": "Ba khoảng cách dev/prod?",
+       "back": "Time gap, personnel gap, tools gap"
+      },
+      {
+       "front": "Twelve-factor: thời gian giữa các deploy?",
+       "back": "Vài giờ (app truyền thống: vài tuần)"
+      },
+      {
+       "front": "Ai deploy code trong twelve-factor?",
+       "back": "Chính người viết code, và họ theo dõi nó trên production"
+      },
+      {
+       "front": "Yêu cầu về backing service ở mọi deploy?",
+       "back": "Cùng loại và cùng phiên bản"
+      },
+      {
+       "front": "Adapter dùng để làm gì?",
+       "back": "Giúp port sang backing service mới dễ dàng, không phải để dùng service khác nhau giữa dev và prod"
+      }
+     ]
+    },
+    {
+     "type": "recap",
+     "takeaways": [
+      "Deploy nhỏ và thường xuyên: thu hẹp time gap từ tuần xuống giờ.",
+      "Người viết code tham gia deploy và theo dõi code trên production.",
+      "Cùng loại, cùng phiên bản backing service ở dev, staging, production. Docker Compose làm việc này rẻ.",
+      "Adapter giúp port, không biện minh cho việc dev dùng SQLite còn prod dùng PostgreSQL.",
+      "Parity tồn tại để phục vụ continuous deployment."
+     ]
+    },
+    {
+     "type": "glossary",
+     "terms": [
+      {
+       "en": "Dev/prod parity",
+       "vi": "Tương đồng dev/prod",
+       "definition": "Giữ development, staging, production giống nhau nhiều nhất có thể."
+      },
+      {
+       "en": "Time gap",
+       "vi": "Khoảng cách thời gian",
+       "definition": "Độ trễ từ lúc viết code tới lúc code lên production."
+      },
+      {
+       "en": "Personnel gap",
+       "vi": "Khoảng cách con người",
+       "definition": "Người viết code và người deploy là hai nhóm khác nhau."
+      },
+      {
+       "en": "Tools gap",
+       "vi": "Khoảng cách công cụ",
+       "definition": "Stack ở dev khác stack ở production (OS, web server, DB...)."
+      },
+      {
+       "en": "Continuous deployment",
+       "vi": "Triển khai liên tục",
+       "definition": "Đưa code lên production vài giờ hoặc vài phút sau khi viết."
+      },
+      {
+       "en": "Backing service adapter",
+       "vi": "Adapter cho backing service",
+       "definition": "Lớp thư viện trừu tượng hóa nhiều loại service (vd ActiveRecord cho MySQL/PostgreSQL/SQLite)."
+      }
+     ]
+    },
+    {
+     "type": "mission",
+     "title": "Mission tuần này: đưa dev về đúng phiên bản production",
+     "goal": "Đo và thu hẹp tools gap của một service team đang maintain, rồi chia sẻ tự đánh giá 3 khoảng cách với team.",
+     "steps": [
+      "Chọn một service. Lập bảng phiên bản DB/cache/queue ở local, staging và production (vd `SHOW server_version;`, `redis-server --version`).",
+      "Đánh dấu mọi chỗ khác loại hoặc khác phiên bản, kể cả tag `latest`.",
+      "Tạo PR sửa `docker-compose.yml` dev: pin đúng image production, thay service \"nhẹ\" bằng service thật.",
+      "Nhờ một thành viên chạy test suite trên Compose mới và ghi lại lỗi phát hiện được (nếu có).",
+      "Trong buổi họp team, chia sẻ điểm tự đánh giá 1–5 cho time, personnel, tools gap và chọn một khoảng cách để cải thiện tháng tới."
+     ],
+     "days": 7,
+     "evidence": "Link PR Docker Compose + bảng so sánh phiên bản + điểm tự đánh giá 3 khoảng cách đã chia sẻ với team."
+    },
+    {
+     "type": "mastery-check",
+     "title": "Cổng m03",
+     "pass_score": 0.8,
+     "concepts": [
+      "dev-prod-gap",
+      "dev-prod-parity",
+      "continuous-deployment",
+      "backing-service-adapter"
+     ],
+     "questions": [
+      {
+       "prompt": "Dev không được truy cập dashboard production; khi có lỗi phải chờ ops gửi log qua chat. Đây là khoảng cách nào?",
+       "options": [
+        {
+         "text": "Personnel gap",
+         "correct": true,
+         "explain": "Đúng: tách người viết code khỏi việc deploy và quan sát code trên production."
+        },
+        {
+         "text": "Tools gap, vì dev và ops dùng công cụ quan sát khác nhau",
+         "correct": false,
+         "explain": "Sai: tools gap là stack của app (OS, DB, web server) khác nhau, không phải quyền truy cập dashboard."
+        },
+        {
+         "text": "Time gap",
+         "correct": false,
+         "explain": "Sai: vấn đề là ai được tiếp cận production, không phải độ trễ release."
+        }
+       ]
+      },
+      {
+       "prompt": "Team gom thay đổi rồi release mỗi 6 tuần. Cách nào thu hẹp khoảng cách này?",
+       "options": [
+        {
+         "text": "Thêm một vòng QA thủ công trước mỗi release",
+         "correct": false,
+         "explain": "Sai: thêm bước chờ làm time gap lớn hơn."
+        },
+        {
+         "text": "Deploy từng thay đổi nhỏ ngay sau khi merge, vài lần mỗi ngày",
+         "correct": true,
+         "explain": "Đúng: twelve-factor muốn code lên production sau vài giờ hoặc vài phút."
+        },
+        {
+         "text": "Cho ops thêm quyền để deploy nhanh hơn",
+         "correct": false,
+         "explain": "Sai: không giải quyết việc gom code 6 tuần, và còn giữ personnel gap."
+        }
+       ]
+      },
+      {
+       "prompt": "Local dùng Node 18 trên macOS, production dùng Node 20 trên Linux. Khoảng cách nào?",
+       "options": [
+        {
+         "text": "Time gap",
+         "correct": false,
+         "explain": "Sai: đây là khác biệt về công cụ."
+        },
+        {
+         "text": "Personnel gap",
+         "correct": false,
+         "explain": "Sai: không nói gì về người deploy."
+        },
+        {
+         "text": "Tools gap",
+         "correct": true,
+         "explain": "Đúng: stack ở dev khác stack ở production."
+        }
+       ]
+      },
+      {
+       "prompt": "Đồng nghiệp nói: \"ORM có adapter cho cả SQLite lẫn PostgreSQL, nên dùng SQLite ở dev cho nhẹ.\" Phản biện tốt nhất?",
+       "options": [
+        {
+         "text": "SQLite chậm hơn PostgreSQL nên test sẽ chậm",
+         "correct": false,
+         "explain": "Sai: tốc độ không phải lý do sách đưa ra."
+        },
+        {
+         "text": "Khác biệt nhỏ vẫn lọt qua adapter và gây lỗi ở production",
+         "correct": true,
+         "explain": "Đúng: \"tiny incompatibilities crop up\", kể cả khi adapter về lý thuyết che hết khác biệt."
+        },
+        {
+         "text": "Adapter là anti-pattern, nên bỏ hẳn ORM",
+         "correct": false,
+         "explain": "Sai: sách nói adapter vẫn hữu ích để port sang service mới."
+        }
+       ]
+      },
+      {
+       "prompt": "Theo sách, các deploy (dev, staging, production) phải giống nhau thế nào về backing service?",
+       "options": [
+        {
+         "text": "Chỉ cần cùng loại, phiên bản có thể khác",
+         "correct": false,
+         "explain": "Sai: sách yêu cầu cả cùng phiên bản."
+        },
+        {
+         "text": "Cùng loại và cùng phiên bản",
+         "correct": true,
+         "explain": "Đúng: \"same type and version of each of the backing services\"."
+        },
+        {
+         "text": "Chỉ staging và production cần giống nhau",
+         "correct": false,
+         "explain": "Sai: sách nhắc rõ cả \"developer environments\"."
+        }
+       ]
+      },
+      {
+       "prompt": "Đọc docker-compose dev sau. Production chạy PostgreSQL 16.2. Vấn đề là gì?",
+       "code": "services:\n  db:\n    image: postgres:latest",
+       "options": [
+        {
+         "text": "Không có vấn đề, latest luôn là bản mới nhất nên tốt nhất",
+         "correct": false,
+         "explain": "Sai: \"mới nhất\" có thể khác 16.2 của production, phá vỡ parity về phiên bản."
+        },
+        {
+         "text": "Nên dùng SQLite cho nhẹ",
+         "correct": false,
+         "explain": "Sai: đổi sang khác loại service còn tệ hơn."
+        },
+        {
+         "text": "Tag latest không cố định phiên bản, hôm nay có thể là 17.x. Nên pin postgres:16.2",
+         "correct": true,
+         "explain": "Đúng: pin đúng phiên bản production để dev và prod giống nhau."
+        }
+       ]
+      },
+      {
+       "prompt": "Vì sao sách cho rằng chi phí chạy service \"thật\" ở local là chấp nhận được?",
+       "options": [
+        {
+         "text": "Homebrew, apt-get, Docker, Vagrant làm việc cài đặt rẻ",
+         "correct": true,
+         "explain": "Đúng: \"The cost of installing and using these systems is low compared to the benefit\"."
+        },
+        {
+         "text": "Máy dev ngày nay đều có đủ CPU và RAM để chạy mọi thứ như server production",
+         "correct": false,
+         "explain": "Sai: sách lập luận dựa trên công cụ đóng gói và provisioning, không phải phần cứng."
+        },
+        {
+         "text": "Production thường cũng chỉ chạy service nhẹ",
+         "correct": false,
+         "explain": "Sai: sách nói production dùng service \"more serious and robust\"."
+        }
+       ]
+      },
+      {
+       "prompt": "Mục tiêu cuối cùng mà dev/prod parity phục vụ là gì?",
+       "options": [
+        {
+         "text": "Giảm số môi trường cần duy trì, gộp staging và production làm một",
+         "correct": false,
+         "explain": "Sai: vẫn có dev, staging, production. Parity là làm chúng giống nhau."
+        },
+        {
+         "text": "Để ops không cần làm việc với dev",
+         "correct": false,
+         "explain": "Sai: ngược lại, sách muốn thu hẹp personnel gap."
+        },
+        {
+         "text": "Continuous deployment",
+         "correct": true,
+         "explain": "Đúng: lỗi chỉ xảy ra ở production tạo friction làm giảm continuous deployment."
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

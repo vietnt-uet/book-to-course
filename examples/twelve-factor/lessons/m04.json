@@ -1,0 +1,915 @@
+{
+ "module": "m04",
+ "title": "Build, release, run: release bất biến và rollback (Factor V)",
+ "objectives": [
+  "Phân biệt ba giai đoạn build, release, run và đầu ra của mỗi giai đoạn (build artifact, release = build + config, process đang chạy).",
+  "Thiết kế một pipeline CI/CD tạo image bất biến, gắn release ID duy nhất và inject config ở bước release.",
+  "Thực hiện rollback về release trước mà không cần build lại.",
+  "Phân tích một quy trình deploy có \"SSH vào server sửa code nóng\" và chỉ ra những rủi ro mà tách biệt nghiêm ngặt build/release/run loại bỏ."
+ ],
+ "sections": [
+  {
+   "title": "Từ codebase tới process: ba giai đoạn",
+   "minutes": 24,
+   "blocks": [
+    {
+     "type": "hook",
+     "question": "Nửa đêm, bạn SSH vào server production sửa nóng một dòng code và bug biến mất. Tuần sau team deploy bản mới, bug quay lại. Vì sao?",
+     "text": "Giữ câu trả lời của bạn trong đầu. Cuối section 2 ta sẽ quay lại câu chuyện này."
+    },
+    {
+     "type": "text",
+     "title": "Ba giai đoạn",
+     "text": "Ở m01 bạn có **một codebase**, ở m02 có **config** trong env var. Factor V nối chúng lại: codebase biến thành một deploy qua 3 giai đoạn:\n\n- **Build stage**: chuyển repo tại một commit thành gói chạy được (*build*): tải dependency, compile binary và asset.\n- **Release stage**: lấy build, kết hợp với **config hiện tại** của deploy thành một *release*, sẵn sàng chạy ngay.\n- **Run stage** (runtime): khởi chạy các process của app trên một release được chọn.",
+     "source": {
+      "chapter": "06",
+      "excerpt": "A [codebase](./codebase) is transformed into a (non-development) deploy through three stages:"
+     }
+    },
+    {
+     "type": "visual-explainer",
+     "title": "Đi theo một commit tới production",
+     "generated_example": true,
+     "steps": [
+      {
+       "title": "1. Codebase",
+       "text": "Dev merge PR vào `main`. Commit `a1b2c3d` là đầu vào duy nhất của build.",
+       "mermaid": "flowchart LR\n  R[\"Git repo\"] --> C[\"commit a1b2c3d\"]"
+      },
+      {
+       "title": "2. Build",
+       "text": "CI chạy `npm ci`, compile TypeScript, đóng gói Docker image `shop-api:a1b2c3d`. Build **không biết** nó sẽ chạy ở staging hay production.",
+       "code": "docker build -t registry.example.com/shop-api:a1b2c3d .\ndocker push registry.example.com/shop-api:a1b2c3d"
+      },
+      {
+       "title": "3. Release v42",
+       "text": "Ghép image với config của production (`DATABASE_URL`, `REDIS_URL`...). Kết quả có ID `v42` và không bao giờ bị sửa.",
+       "code": "{\n  \"id\": \"v42\",\n  \"image\": \"shop-api:a1b2c3d\",\n  \"config\": { \"DATABASE_URL\": \"postgres://db.prod/shop\", \"LOG_LEVEL\": \"info\" }\n}"
+      },
+      {
+       "title": "4. Run",
+       "text": "Process manager (chương trình giữ process chạy, như systemd hay pm2; học kỹ ở m06) khởi chạy process web và worker từ release `v42`. Nếu process crash, nó khởi động lại **đúng release đó**.",
+       "mermaid": "flowchart LR\n  V[\"Release v42\"] --> W1[\"web.1\"]\n  V --> W2[\"web.2\"]\n  V --> K[\"worker.1\"]"
+      }
+     ]
+    },
+    {
+     "type": "concept-map",
+     "title": "Bản đồ Factor V",
+     "nodes": [
+      {
+       "id": "codebase",
+       "label": "Codebase (m01)",
+       "detail": "Repo tại một commit do quy trình deploy chỉ định."
+      },
+      {
+       "id": "build",
+       "label": "Build stage",
+       "detail": "Repo → build: tải dependency đã khai báo, compile binary và asset."
+      },
+      {
+       "id": "config",
+       "label": "Config (m02)",
+       "detail": "Mọi thứ khác nhau giữa các deploy, nằm trong env var."
+      },
+      {
+       "id": "release",
+       "label": "Release",
+       "detail": "Build + config. Có ID duy nhất, bất biến, nằm trong ledger chỉ ghi thêm."
+      },
+      {
+       "id": "run",
+       "label": "Run stage",
+       "detail": "Chạy process trên một release được chọn. Càng ít bộ phận chuyển động càng tốt."
+      },
+      {
+       "id": "rollback",
+       "label": "Rollback",
+       "detail": "Quay về release trước, có được nhờ release bất biến có ID."
+      }
+     ],
+     "edges": [
+      {
+       "from": "codebase",
+       "to": "build",
+       "label": "đầu vào"
+      },
+      {
+       "from": "build",
+       "to": "release",
+       "label": "đầu vào"
+      },
+      {
+       "from": "config",
+       "to": "release",
+       "label": "ghép vào"
+      },
+      {
+       "from": "release",
+       "to": "run",
+       "label": "được chọn để chạy"
+      },
+      {
+       "from": "release",
+       "to": "rollback",
+       "label": "cho phép"
+      }
+     ]
+    },
+    {
+     "type": "sort-match",
+     "title": "Giai đoạn nào tạo ra gì?",
+     "mode": "match",
+     "concepts": [
+      "build-stage",
+      "release",
+      "run-stage"
+     ],
+     "instruction": "Nối mỗi giai đoạn với đầu vào/đầu ra của nó.",
+     "items": [
+      {
+       "left": "Build stage",
+       "right": "Commit → build artifact (Docker image shop-api:a1b2c3d)"
+      },
+      {
+       "left": "Release stage",
+       "right": "Build + config → release v42"
+      },
+      {
+       "left": "Run stage",
+       "right": "Release v42 → các process web.1, worker.1 đang chạy"
+      }
+     ],
+     "generated_example": true
+    },
+    {
+     "type": "quiz",
+     "title": "Kiểm tra nhanh",
+     "concepts": [
+      "build-stage",
+      "release"
+     ],
+     "questions": [
+      {
+       "prompt": "Team đổi `LOG_LEVEL` từ info sang debug, không đổi code. Theo Factor V, điều gì xảy ra?",
+       "options": [
+        {
+         "text": "Không cần gì: config không thuộc release",
+         "correct": false,
+         "explain": "Sai: release chính là build **kết hợp với config**. Config đổi thì release đổi."
+        },
+        {
+         "text": "Build lại image với config mới",
+         "correct": false,
+         "explain": "Sai: code không đổi thì build cũ dùng lại được. Chỉ cần release mới."
+        },
+        {
+         "text": "Tạo release mới (build cũ + config mới) với ID mới",
+         "correct": true,
+         "explain": "Đúng: release = build + config, và \"Any change must create a new release\"."
+        }
+       ]
+      },
+      {
+       "prompt": "Giai đoạn nào tải dependency và compile asset?",
+       "options": [
+        {
+         "text": "Build stage",
+         "correct": true,
+         "explain": "Đúng: build \"fetches vendors dependencies and compiles binaries and assets\"."
+        },
+        {
+         "text": "Release stage",
+         "correct": false,
+         "explain": "Sai: release chỉ ghép build có sẵn với config."
+        },
+        {
+         "text": "Run stage",
+         "correct": false,
+         "explain": "Sai: run chỉ khởi chạy process. Tải dependency lúc run làm run stage phức tạp và dễ hỏng."
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Tách biệt nghiêm ngặt: không sửa code lúc chạy",
+   "minutes": 24,
+   "blocks": [
+    {
+     "type": "text",
+     "title": "Quy tắc cốt lõi",
+     "text": "**Twelve-factor app tách biệt nghiêm ngặt build, release và run.** Ví dụ của sách: *không thể* sửa code lúc runtime, vì không có cách nào đưa thay đổi đó ngược về build stage.\n\nNói cách khác, dòng chảy chỉ đi một chiều: codebase → build → release → run. Muốn đổi gì thì quay lại đầu dòng: commit, build, release mới.",
+     "source": {
+      "chapter": "06",
+      "excerpt": "**The twelve-factor app uses strict separation between the build, release, and run stages.**"
+     }
+    },
+    {
+     "type": "diagram",
+     "title": "Hotfix nóng đi ngược dòng",
+     "mermaid": "flowchart LR\n  C[\"Codebase\"] --> B[\"Build\"] --> R[\"Release v42\"] --> P[\"Process trên server\"]\n  H[\"SSH sửa code nóng\"] -.-> P\n  P -.->|\"không có đường quay về\"| C",
+     "caption": "Thay đổi trên server không bao giờ về tới codebase, nên build tiếp theo sẽ xóa nó.",
+     "generated_example": true
+    },
+    {
+     "type": "story",
+     "title": "Quay lại hook: bug ma",
+     "text": "0h30, API checkout trả 500. Dev on-call SSH vào `prod-1`, sửa `if (cart.items.length > 0)` trong `dist/checkout.js`, chạy `pm2 restart`. Thử lại trên `prod-1`: hết lỗi. Cả team đi ngủ.\n\nTuần sau, pipeline build image từ commit mới trong Git và deploy. Image này **không có** dòng sửa kia, vì nó chỉ tồn tại trên ổ cứng `prod-1`. Bug quay lại. Tệ hơn: `prod-2` chưa bao giờ được sửa, nên suốt tuần đó, request nào rơi vào `prod-2` vẫn lỗi mà không ai hiểu vì sao.\n\nKhông ai biết production đang chạy code gì. Không release ID nào mô tả trạng thái đó, nên cũng không có gì để rollback về.",
+     "moral": "Code sửa lúc run là code không tồn tại với pipeline.",
+     "generated_example": true
+    },
+    {
+     "type": "sort-match",
+     "title": "Bước này thuộc giai đoạn nào?",
+     "mode": "sort",
+     "concepts": [
+      "build-stage",
+      "release",
+      "run-stage",
+      "build-release-run-separation"
+     ],
+     "instruction": "Xếp từng bước của pipeline vào đúng giai đoạn. Bước nào vi phạm tách biệt build/release/run thì xếp vào \"Vi phạm\".",
+     "categories": [
+      "Build",
+      "Release",
+      "Run",
+      "Vi phạm"
+     ],
+     "items": [
+      {
+       "text": "npm ci && npm run build",
+       "answer": "Build"
+      },
+      {
+       "text": "docker build -t shop-api:$GIT_SHA .",
+       "answer": "Build"
+      },
+      {
+       "text": "Ghép image shop-api:a1b2c3d với env production thành v42",
+       "answer": "Release"
+      },
+      {
+       "text": "Process manager khởi động lại web.2 sau khi crash, trên v42",
+       "answer": "Run"
+      },
+      {
+       "text": "Server reboot, chạy lại các process của release hiện tại",
+       "answer": "Run"
+      },
+      {
+       "text": "SSH vào server sửa file .js rồi restart",
+       "answer": "Vi phạm"
+      },
+      {
+       "text": "Sửa config của v42 tại chỗ thay vì tạo v43",
+       "answer": "Vi phạm"
+      }
+     ],
+     "generated_example": true
+    },
+    {
+     "type": "text",
+     "title": "Run stage đơn giản, build stage được phép phức tạp",
+     "text": "Build do dev chủ động kích hoạt khi deploy code mới; lỗi luôn hiện ngay trước mắt người đang deploy. Run thì có thể xảy ra **tự động**: server reboot, process crash được process manager khởi động lại.\n\nVì vậy run stage nên có **càng ít bộ phận chuyển động càng tốt**: lỗi ở đây có thể làm app sập lúc nửa đêm khi không có dev nào trực.",
+     "source": {
+      "chapter": "06",
+      "excerpt": "Therefore, the run stage should be kept to as few moving parts as possible"
+     }
+    },
+    {
+     "type": "quiz",
+     "title": "Run stage nên thế nào?",
+     "concepts": [
+      "run-stage",
+      "build-release-run-separation"
+     ],
+     "questions": [
+      {
+       "prompt": "Container của bạn khi start sẽ chạy `npm install` rồi `npm run build` rồi mới `node server.js`. Đánh giá?",
+       "options": [
+        {
+         "text": "Tốt: luôn có dependency mới nhất",
+         "correct": false,
+         "explain": "Sai: \"mới nhất\" nghĩa là mỗi lần restart có thể chạy code khác nhau, và npm registry lỗi lúc 3h sáng là app không lên."
+        },
+        {
+         "text": "Ổn nếu bật cache npm cho nhanh",
+         "correct": false,
+         "explain": "Chưa đủ: cache giảm rủi ro nhưng run stage vẫn nhiều bộ phận chuyển động."
+        },
+        {
+         "text": "Rủi ro: việc của build bị đẩy sang run stage",
+         "correct": true,
+         "explain": "Đúng: run stage càng ít bộ phận chuyển động càng tốt, vì nó có thể tự chạy lúc không có ai trực."
+        }
+       ]
+      },
+      {
+       "prompt": "Vì sao sách cho phép build stage phức tạp hơn run stage?",
+       "options": [
+        {
+         "text": "Vì build chạy trên máy mạnh hơn",
+         "correct": false,
+         "explain": "Sai: sách không lập luận về phần cứng."
+        },
+        {
+         "text": "Vì lỗi khi build luôn hiện ra trước mặt dev đang thực hiện deploy",
+         "correct": true,
+         "explain": "Đúng: \"errors are always in the foreground for a developer who is driving the deploy\"."
+        },
+        {
+         "text": "Vì build chỉ chạy một lần trong đời app",
+         "correct": false,
+         "explain": "Sai: build chạy mỗi khi deploy code mới."
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "reflect",
+     "title": "Pipeline của bạn",
+     "prompts": [
+      "Trong 3 tháng qua, team có lần nào sửa trực tiếp trên server (code, config file, cron) không? Thay đổi đó giờ ở đâu?",
+      "Container/service của team khi khởi động đang làm những gì ngoài việc chạy process chính?"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Release bất biến có ID và pipeline CI/CD",
+   "minutes": 24,
+   "blocks": [
+    {
+     "type": "text",
+     "title": "Release: ID duy nhất, ledger chỉ ghi thêm",
+     "text": "Mỗi release luôn có **release ID duy nhất**, ví dụ timestamp `2011-04-06-20:32:17` hoặc số tăng dần `v100`.\n\nReleases là một **append-only ledger** (sổ cái chỉ ghi thêm): một release không thể bị sửa sau khi tạo. **Mọi thay đổi**, kể cả chỉ đổi một env var, phải tạo release mới.",
+     "source": {
+      "chapter": "06",
+      "excerpt": "Releases are an append-only ledger and a release cannot be mutated once it is created."
+     }
+    },
+    {
+     "type": "diagram",
+     "title": "Pipeline CI/CD theo Factor V",
+     "mermaid": "sequenceDiagram\n  participant Dev\n  participant CI as CI - GitHub Actions\n  participant Reg as Container registry\n  participant Rel as Release store\n  participant Prod as Production\n  Dev->>CI: push commit a1b2c3d\n  CI->>CI: build image (npm ci, compile)\n  CI->>Reg: push shop-api:a1b2c3d\n  CI->>Rel: tạo release v42 = image + config prod\n  Rel->>Prod: deploy v42\n  Prod->>Prod: process manager chạy web, worker",
+     "caption": "Tag image theo commit SHA, config được ghép ở bước release, không phải lúc build.",
+     "generated_example": true
+    },
+    {
+     "type": "code-lab",
+     "title": "Release ledger bất biến",
+     "language": "javascript",
+     "concepts": [
+      "release",
+      "build-release-run-separation"
+     ],
+     "task": "Hàm `release` đang **sửa release cuối** thay vì tạo release mới, nên ledger mất lịch sử. Viết lại để mỗi lần gọi: tạo ID mới (`v` + số tiếp theo), ghép `build.image` với bản sao của `config`, đóng băng bằng `Object.freeze`, rồi **thêm** vào cuối ledger.",
+     "code": "const ledger = [\n  { id: 'v41', image: 'shop-api:9f8e7d6', config: { DATABASE_URL: 'postgres://db.prod:5432/shop', LOG_LEVEL: 'info' } }\n];\n\n// BUILD: commit -> artifact (image tag theo commit SHA)\nfunction build(sha) {\n  return { image: `shop-api:${sha}` };\n}\n\n// RELEASE: build + config -> release có ID\n// BUG: hàm này đang SỬA release cuối cùng thay vì tạo release mới!\nfunction release(ledger, build, config) {\n  const last = ledger[ledger.length - 1];\n  last.image = build.image;\n  last.config = config;\n  return last;\n}\n\nconst b = build(process.env.GIT_SHA);\nconst r1 = release(ledger, b, { DATABASE_URL: process.env.DATABASE_URL, LOG_LEVEL: 'info' });\nconsole.log(`${r1.id} -> ${r1.image} LOG_LEVEL=${r1.config.LOG_LEVEL}`);\n\n// Chỉ đổi config (không đổi code) -> vẫn phải là một release mới\nconst r2 = release(ledger, b, { DATABASE_URL: process.env.DATABASE_URL, LOG_LEVEL: 'debug' });\nconsole.log(`${r2.id} -> ${r2.image} LOG_LEVEL=${r2.config.LOG_LEVEL}`);\n\nconsole.log(`ledger: ${ledger.map(x => x.id).join(', ')}`);\nconsole.log(`${r1.id} vẫn có LOG_LEVEL=${r1.config.LOG_LEVEL}`);",
+     "env": {
+      "GIT_SHA": "a1b2c3d",
+      "DATABASE_URL": "postgres://db.prod:5432/shop"
+     },
+     "expected_output": "v42 -> shop-api:a1b2c3d LOG_LEVEL=info\nv43 -> shop-api:a1b2c3d LOG_LEVEL=debug\nledger: v41, v42, v43\nv42 vẫn có LOG_LEVEL=info",
+     "hint": "Lấy số từ `last.id.slice(1)`, cộng 1. Tạo object mới `{ id, image: build.image, config: { ...config } }` rồi `ledger.push(...)`. Đừng gán vào `last`.",
+     "solution": "const ledger = [\n  { id: 'v41', image: 'shop-api:9f8e7d6', config: { DATABASE_URL: 'postgres://db.prod:5432/shop', LOG_LEVEL: 'info' } }\n];\n\nfunction build(sha) {\n  return { image: `shop-api:${sha}` };\n}\n\nfunction release(ledger, build, config) {\n  const last = ledger[ledger.length - 1];\n  const id = 'v' + (Number(last.id.slice(1)) + 1);\n  const r = Object.freeze({ id, image: build.image, config: Object.freeze({ ...config }) });\n  ledger.push(r);\n  return r;\n}\n\nconst b = build(process.env.GIT_SHA);\nconst r1 = release(ledger, b, { DATABASE_URL: process.env.DATABASE_URL, LOG_LEVEL: 'info' });\nconsole.log(`${r1.id} -> ${r1.image} LOG_LEVEL=${r1.config.LOG_LEVEL}`);\n\nconst r2 = release(ledger, b, { DATABASE_URL: process.env.DATABASE_URL, LOG_LEVEL: 'debug' });\nconsole.log(`${r2.id} -> ${r2.image} LOG_LEVEL=${r2.config.LOG_LEVEL}`);\n\nconsole.log(`ledger: ${ledger.map(x => x.id).join(', ')}`);\nconsole.log(`${r1.id} vẫn có LOG_LEVEL=${r1.config.LOG_LEVEL}`);",
+     "generated_example": true
+    },
+    {
+     "type": "code-lab",
+     "title": "Workflow GitHub Actions: build một lần, release có ID",
+     "language": "yaml",
+     "concepts": [
+      "build-stage",
+      "release",
+      "build-release-run-separation"
+     ],
+     "task": "Hoàn thiện 3 TODO: (1) build image tag theo commit SHA và push registry; (2) tạo release manifest gồm image + config production với ID duy nhất; (3) deploy chạy đúng release đó, không build lại.",
+     "code": "# .github/workflows/deploy.yml\nname: deploy\non:\n  push:\n    branches: [main]\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      # TODO 1: build image, tag bằng commit SHA (không dùng latest), push lên registry\n  release:\n    needs: build\n    runs-on: ubuntu-latest\n    steps:\n      # TODO 2: tạo release manifest = image + config của production, có release ID duy nhất\n  deploy:\n    needs: release\n    runs-on: ubuntu-latest\n    steps:\n      # TODO 3: chạy process từ release vừa tạo (không build lại, không sửa code)\n",
+     "hint": "Dùng `${{ github.sha }}` làm tag image và `${{ github.run_number }}` làm release ID. Config production không nằm trong image: script release đọc nó từ nơi lưu config (secret store, env của platform). Mỗi job chạy trên một runner mới, nên manifest release phải được lưu ở nơi bền vững (bucket, repo releases), không phải ổ đĩa runner. Nhớ login registry trước khi push.",
+     "solution": "name: deploy\non:\n  push:\n    branches: [main]\nenv:\n  IMAGE: registry.example.com/shop-api\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: docker/login-action@v3\n        with:\n          registry: registry.example.com\n          username: ${{ secrets.REGISTRY_USER }}\n          password: ${{ secrets.REGISTRY_TOKEN }}\n      - run: docker build -t $IMAGE:${{ github.sha }} .\n      - run: docker push $IMAGE:${{ github.sha }}\n  release:\n    needs: build\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - name: Create immutable release manifest\n        run: |\n          RELEASE_ID=\"v${{ github.run_number }}\"\n          ./scripts/make-release.sh \"$RELEASE_ID\" \"$IMAGE:${{ github.sha }}\" production\n          # make-release.sh đọc config production từ secret store, ghi $RELEASE_ID.json (image + config)\n          # vào release store bền vững (vd bucket s3://shop-releases/), từ chối nếu ID đã tồn tại.\n          # Không ghi vào ổ đĩa runner: runner bị xóa sau mỗi job.\n  deploy:\n    needs: release\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: ./scripts/deploy.sh \"v${{ github.run_number }}\"\n      # deploy.sh lấy manifest từ release store rồi chạy đúng image + config đó\n      # Rollback: ./scripts/deploy.sh v56  (chạy lại release cũ, không build)\n",
+     "run_locally": "# Chạy thử workflow ở local bằng act (https://github.com/nektos/act):\nact push -W .github/workflows/deploy.yml\n# Kiểm tra image đã tag theo SHA:\ndocker images registry.example.com/shop-api",
+     "generated_example": true
+    },
+    {
+     "type": "debug-challenge",
+     "title": "Vì sao rollback không trả về trạng thái cũ?",
+     "language": "yaml",
+     "concepts": [
+      "build-release-run-separation",
+      "release",
+      "rollback"
+     ],
+     "instruction": "Pipeline này deploy được, nhưng khi v57 lỗi, team không thể quay về đúng v56. Tìm 4 dòng vi phạm Factor V.",
+     "code": "name: deploy\non: push\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: cp config/production.env .env\n      - run: docker build -t registry.example.com/shop-api:latest . && docker push registry.example.com/shop-api:latest\n      - run: ssh prod \"docker pull registry.example.com/shop-api:latest && docker compose up -d shop-api\"\n      - run: ssh prod \"cd /app && git pull && npm install && pm2 restart all\"",
+     "bugs": [
+      {
+       "line": 8,
+       "explain": "Config production bị chép vào lúc build, nên bị \"nướng\" vào image. Config phải được ghép ở release stage, nếu không đổi config là phải build lại và image không dùng được cho staging."
+      },
+      {
+       "line": 9,
+       "explain": "Tag `latest` không phải ID duy nhất: mỗi lần build + push ghi đè tag cũ trên registry, không còn cách nào chỉ ra image của v56. Tag theo commit SHA (`shop-api:${{ github.sha }}`)."
+      },
+      {
+       "line": 10,
+       "explain": "Run stage chạy thứ mà `latest` đang trỏ tới lúc pull: không ghi lại image nào đang chạy, và \"rollback\" bằng cách pull lại chỉ lấy về image mới nhất. Run phải chạy một release cố định có ID."
+      },
+      {
+       "line": 11,
+       "explain": "`git pull && npm install` trên server production là sửa code lúc runtime và build lại trên server: thay đổi không đi qua build stage, không có release ID nào mô tả trạng thái này."
+      }
+     ],
+     "generated_example": true
+    }
+   ]
+  },
+  {
+   "title": "Rollback: quay về release trước không cần build",
+   "minutes": 24,
+   "blocks": [
+    {
+     "type": "text",
+     "title": "Rollback là tính năng của release management",
+     "text": "Công cụ deploy thường có **release management**, nổi bật nhất là khả năng **rollback** về release trước. Ví dụ của sách: Capistrano lưu các release trong thư mục con `releases`, release hiện tại là một **symlink** trỏ tới thư mục release đang chạy. Lệnh `rollback` của nó quay về release trước rất nhanh.\n\nRollback chỉ dễ khi release bất biến và có ID: bạn chỉ cần trỏ lại, không phải dựng lại.",
+     "source": {
+      "chapter": "06",
+      "excerpt": "most notably the ability to roll back to a previous release."
+     }
+    },
+    {
+     "type": "diagram",
+     "title": "Kiểu Capistrano: rollback = đổi symlink",
+     "mermaid": "flowchart TD\n  subgraph REL[\"releases/\"]\n    A[\"20240501100000\"]\n    B[\"20240502153000\"]\n    C[\"20240503091200\"]\n  end\n  CUR[\"current (symlink)\"] -->|trước rollback| C\n  CUR -.->|sau rollback| B",
+     "caption": "Capistrano đặt tên thư mục release theo timestamp (YYYYMMDDHHMMSS). Các release cũ vẫn nằm nguyên. Rollback chỉ đổi con trỏ, không build, không sửa release.",
+     "generated_example": true
+    },
+    {
+     "type": "code-lab",
+     "title": "Script rollback không build lại",
+     "language": "javascript",
+     "concepts": [
+      "rollback",
+      "release"
+     ],
+     "task": "Release `v57` (đọc từ `CURRENT_RELEASE`) làm tăng lỗi 500. Hàm `rollback` hiện **build lại từ main**, nên ra image mới chứ không phải v56. Sửa để nó tìm release đứng ngay trước release hiện tại trong ledger và trả về **nguyên** release đó (image + config), không gọi `build`.",
+     "code": "const releases = [\n  { id: 'v55', image: 'shop-api:1a1a1a1', config: { LOG_LEVEL: 'info' } },\n  { id: 'v56', image: 'shop-api:2b2b2b2', config: { LOG_LEVEL: 'info' } },\n  { id: 'v57', image: 'shop-api:3c3c3c3', config: { LOG_LEVEL: 'warn' } }\n];\nlet builds = 0;\nfunction build(ref) { builds++; return 'shop-api:' + ref; }\n\nfunction rollback(currentId) {\n  // BUG: build lại từ nhánh main -> ra image mới, không phải v56!\n  const image = build('main');\n  return { id: 'v56', image, config: {} };\n}\n\nconst current = releases.find(r => r.id === process.env.CURRENT_RELEASE);\nconsole.log(`current: ${current.id} (${current.image})`);\nconst target = rollback(current.id);\nconsole.log(`rollback -> ${target.id} (${target.image}, LOG_LEVEL=${target.config.LOG_LEVEL})`);\nconsole.log(`builds chạy: ${builds}`);\nconsole.log(`ledger: ${releases.map(r => r.id).join(', ')}`);",
+     "env": {
+      "CURRENT_RELEASE": "v57"
+     },
+     "expected_output": "current: v57 (shop-api:3c3c3c3)\nrollback -> v56 (shop-api:2b2b2b2, LOG_LEVEL=info)\nbuilds chạy: 0\nledger: v55, v56, v57",
+     "hint": "Dùng `releases.findIndex(r => r.id === currentId)` rồi trả `releases[i - 1]`. Nhớ xử lý trường hợp không có release trước.",
+     "solution": "const releases = [\n  { id: 'v55', image: 'shop-api:1a1a1a1', config: { LOG_LEVEL: 'info' } },\n  { id: 'v56', image: 'shop-api:2b2b2b2', config: { LOG_LEVEL: 'info' } },\n  { id: 'v57', image: 'shop-api:3c3c3c3', config: { LOG_LEVEL: 'warn' } }\n];\nlet builds = 0;\nfunction build(ref) { builds++; return 'shop-api:' + ref; }\n\nfunction rollback(currentId) {\n  const i = releases.findIndex(r => r.id === currentId);\n  if (i <= 0) throw new Error('Không có release trước để rollback');\n  return releases[i - 1]; // dùng lại nguyên build + config của release cũ\n}\n\nconst current = releases.find(r => r.id === process.env.CURRENT_RELEASE);\nconsole.log(`current: ${current.id} (${current.image})`);\nconst target = rollback(current.id);\nconsole.log(`rollback -> ${target.id} (${target.image}, LOG_LEVEL=${target.config.LOG_LEVEL})`);\nconsole.log(`builds chạy: ${builds}`);\nconsole.log(`ledger: ${releases.map(r => r.id).join(', ')}`);",
+     "generated_example": true
+    },
+    {
+     "type": "scenario",
+     "title": "v57 làm tăng lỗi 500",
+     "concepts": [
+      "rollback",
+      "build-release-run-separation",
+      "release"
+     ],
+     "generated_example": true,
+     "intro": "14h, bạn vừa deploy release v57 của shop-api. Dashboard: tỉ lệ lỗi 500 tăng từ 0.1% lên 6%. v56 chạy ổn suốt 3 ngày. Team có pipeline Factor V với image tag theo SHA.",
+     "start": "alert",
+     "nodes": {
+      "alert": {
+       "text": "Khách hàng bắt đầu báo lỗi checkout. Bạn làm gì đầu tiên?",
+       "choices": [
+        {
+         "text": "Rollback ngay về v56, rồi điều tra",
+         "next": "rolled_back",
+         "feedback": "Đúng thứ tự ưu tiên: khôi phục dịch vụ trước, tìm nguyên nhân sau."
+        },
+        {
+         "text": "Đọc log, cố viết hotfix rồi deploy v58",
+         "next": "hotfix",
+         "feedback": "Có thể được, nhưng khách hàng chịu lỗi suốt thời gian bạn debug."
+        },
+        {
+         "text": "SSH vào server, sửa code trực tiếp cho nhanh",
+         "next": "ssh",
+         "feedback": "Vi phạm tách biệt build/release/run: thay đổi không đi về codebase."
+        }
+       ]
+      },
+      "rolled_back": {
+       "text": "`deploy v56` chạy trong 40 giây, không build gì. Lỗi 500 về 0.1%. Giờ bạn có thời gian bình tĩnh.",
+       "choices": [
+        {
+         "text": "Tìm nguyên nhân, sửa trên nhánh, đi qua pipeline thành v58",
+         "next": "good_end",
+         "feedback": "Fix đi qua build → release → run như mọi thay đổi khác."
+        },
+        {
+         "text": "Sửa nhanh config của v57 rồi deploy lại v57",
+         "next": "mutate",
+         "feedback": "Release không được sửa sau khi tạo: đổi config phải là release mới."
+        }
+       ]
+      },
+      "hotfix": {
+       "text": "Bạn mất 50 phút tìm lỗi, viết fix, chờ CI. v58 lên lúc 15h, lỗi hết. Khách hàng đã gặp lỗi gần một giờ.",
+       "choices": [
+        {
+         "text": "Ghi vào runbook: lần sau rollback trước",
+         "next": "ok_end",
+         "feedback": "Kết quả chấp nhận được, nhưng rollback đã có sẵn và rẻ hơn nhiều."
+        }
+       ]
+      },
+      "ssh": {
+       "text": "Bạn sửa file trên `prod-1`, quên `prod-2`. Lỗi giảm còn 3%. Không ai biết production đang chạy release nào nữa.",
+       "choices": [
+        {
+         "text": "Sửa nốt prod-2 rồi đi ngủ",
+         "next": "bad_end",
+         "feedback": "Thay đổi chỉ tồn tại trên server và sẽ biến mất ở lần deploy sau."
+        }
+       ]
+      },
+      "mutate": {
+       "text": "Bạn ghi đè config của v57. Giờ ledger nói v57 là một thứ, nhưng ai rollback về v57 sau này sẽ nhận một thứ khác so với lúc nó được tạo.",
+       "choices": [
+        {
+         "text": "Hoàn tác, tạo release v58 với config mới thay vì sửa v57",
+         "next": "good_end",
+         "feedback": "Đúng: mọi thay đổi tạo release mới, lịch sử giữ nguyên."
+        }
+       ]
+      },
+      "good_end": {
+       "text": "Dịch vụ phục hồi trong vài phút, fix đi qua pipeline thành v58 có ID riêng, ledger v55…v58 kể đúng lịch sử.",
+       "outcome": "good"
+      },
+      "ok_end": {
+       "text": "Sự cố được sửa đúng quy trình, nhưng khách hàng chịu lỗi gần một giờ trong khi rollback chỉ cần 1 phút.",
+       "outcome": "ok"
+      },
+      "bad_end": {
+       "text": "Tuần sau deploy mới xóa mất bản vá, lỗi quay lại. Production đã trôi khỏi mọi release ID.",
+       "outcome": "bad"
+      }
+     }
+    },
+    {
+     "type": "quiz",
+     "title": "Release có sửa được không?",
+     "concepts": [
+      "release",
+      "rollback"
+     ],
+     "questions": [
+      {
+       "prompt": "Release v42 đã tạo nhưng có một env var sai. Cách làm đúng?",
+       "options": [
+        {
+         "text": "Sửa env var trong v42 rồi restart",
+         "correct": false,
+         "explain": "Sai: \"a release cannot be mutated once it is created\"."
+        },
+        {
+         "text": "Tạo release v43 với build cũ và config đã sửa",
+         "correct": true,
+         "explain": "Đúng: \"Any change must create a new release.\""
+        },
+        {
+         "text": "Xóa v42 khỏi ledger rồi tạo lại v42 với cùng ID nhưng env var đã sửa",
+         "correct": false,
+         "explain": "Sai: ledger chỉ ghi thêm. Dùng lại ID làm mất khả năng truy vết."
+        }
+       ]
+      },
+      {
+       "prompt": "Vì sao rollback về v56 không cần build lại?",
+       "options": [
+        {
+         "text": "Vì v56 vẫn còn nguyên build và config trong ledger bất biến",
+         "correct": true,
+         "explain": "Đúng: release bất biến có ID nên chỉ cần chọn lại để chạy."
+        },
+        {
+         "text": "Vì Docker cache layer nên build lại commit cũ gần như không tốn thời gian",
+         "correct": false,
+         "explain": "Sai: cache chỉ làm build nhanh hơn, vẫn là build lại, và có thể ra kết quả khác."
+        },
+        {
+         "text": "Vì rollback chỉ đổi code, không đổi config",
+         "correct": false,
+         "explain": "Sai: release gồm cả build và config. Rollback trả về cả hai."
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Tổng kết và cổng module",
+   "minutes": 24,
+   "blocks": [
+    {
+     "type": "self-assess",
+     "title": "Pipeline của team so với Factor V",
+     "statements": [
+      "Mỗi image được tag theo commit SHA hoặc ID duy nhất, không dùng `latest` để deploy",
+      "Config được ghép ở bước release, không nướng vào image lúc build",
+      "Mỗi release có ID và không ai sửa release đã tạo",
+      "Rollback về release trước mất dưới 5 phút và không cần build",
+      "Không ai sửa code hay config trực tiếp trên server production"
+     ],
+     "scale": [
+      "Chưa",
+      "Một phần",
+      "Hầu hết",
+      "Hoàn toàn"
+     ],
+     "interpretation": "Dòng nào \"Chưa\" hoặc \"Một phần\" là đầu vào cho mission tuần này. Ưu tiên dòng 1 và 4: chúng quyết định bạn có rollback được lúc 2h sáng hay không."
+    },
+    {
+     "type": "recap",
+     "takeaways": [
+      "Build một lần: commit → artifact (image tag theo SHA).",
+      "Release = build + config, có ID duy nhất, bất biến. Mọi thay đổi là release mới.",
+      "Run tối giản: chỉ khởi chạy process trên một release cố định.",
+      "Không sửa code lúc runtime: thay đổi không có đường quay về build.",
+      "Rollback = chọn lại release cũ, không build lại."
+     ]
+    },
+    {
+     "type": "glossary",
+     "terms": [
+      {
+       "en": "Build stage",
+       "vi": "Giai đoạn build",
+       "definition": "Biến repo tại một commit thành gói chạy được: tải dependency, compile binary và asset."
+      },
+      {
+       "en": "Build",
+       "vi": "Bản build",
+       "definition": "Gói chạy được do build stage tạo ra, ví dụ Docker image."
+      },
+      {
+       "en": "Release",
+       "vi": "Bản phát hành",
+       "definition": "Build kết hợp với config của deploy. Có ID duy nhất, không thể sửa."
+      },
+      {
+       "en": "Release ID",
+       "vi": "Mã định danh release",
+       "definition": "Định danh duy nhất như timestamp hoặc số tăng dần (v100)."
+      },
+      {
+       "en": "Run stage (runtime)",
+       "vi": "Giai đoạn chạy",
+       "definition": "Khởi chạy process của app trên một release được chọn."
+      },
+      {
+       "en": "Append-only ledger",
+       "vi": "Sổ cái chỉ ghi thêm",
+       "definition": "Danh sách release chỉ thêm mới, không sửa hay xóa."
+      },
+      {
+       "en": "Rollback",
+       "vi": "Quay lui",
+       "definition": "Đưa app về chạy release trước đó."
+      }
+     ]
+    },
+    {
+     "type": "mission",
+     "title": "Mission tuần này: rollback được trong 5 phút",
+     "goal": "Vẽ pipeline deploy hiện tại thành build/release/run, sửa chỗ vi phạm lớn nhất và viết runbook rollback cho team.",
+     "steps": [
+      "Vẽ pipeline deploy của một service (CI → registry → server) thành sơ đồ 3 cột build / release / run.",
+      "Đánh dấu vi phạm: tag `latest`, config lúc build, build lại khi rollback, sửa trên server.",
+      "Nếu đang dùng `latest` hoặc build lại khi rollback: mở ticket chuyển sang tag theo commit SHA và lưu danh sách release có ID.",
+      "Viết runbook rollback 1 trang: lệnh cụ thể, cách xác định release trước, cách kiểm tra sau rollback.",
+      "Diễn tập rollback trên staging cùng một thành viên team, bấm giờ."
+     ],
+     "days": 7,
+     "evidence": "Sơ đồ build/release/run + link ticket + runbook rollback 1 trang + thời gian diễn tập rollback trên staging."
+    },
+    {
+     "type": "mastery-check",
+     "title": "Cổng m04",
+     "pass_score": 0.8,
+     "concepts": [
+      "build-stage",
+      "release",
+      "run-stage",
+      "build-release-run-separation",
+      "rollback"
+     ],
+     "questions": [
+      {
+       "prompt": "Đầu ra của release stage là gì?",
+       "options": [
+        {
+         "text": "Docker image đã compile, sẵn sàng đẩy lên registry để dùng cho mọi môi trường",
+         "correct": false,
+         "explain": "Sai: đó là đầu ra của build stage."
+        },
+        {
+         "text": "Build kết hợp với config của deploy, có ID duy nhất",
+         "correct": true,
+         "explain": "Đúng: release \"contains both the build and the config\"."
+        },
+        {
+         "text": "Các process đang chạy",
+         "correct": false,
+         "explain": "Sai: đó là kết quả của run stage."
+        }
+       ]
+      },
+      {
+       "prompt": "Bước `docker build -t shop-api:$GIT_SHA .` thuộc giai đoạn nào?",
+       "options": [
+        {
+         "text": "Release",
+         "correct": false,
+         "explain": "Sai: chưa có config, đây chỉ là tạo artifact."
+        },
+        {
+         "text": "Run",
+         "correct": false,
+         "explain": "Sai: chưa có process nào chạy."
+        },
+        {
+         "text": "Build",
+         "correct": true,
+         "explain": "Đúng: biến commit thành gói chạy được."
+        }
+       ]
+      },
+      {
+       "prompt": "Systemd khởi động lại process sau khi server reboot lúc 3h sáng. Giai đoạn nào đang diễn ra?",
+       "options": [
+        {
+         "text": "Run",
+         "correct": true,
+         "explain": "Đúng: run có thể xảy ra tự động, như \"a server reboot, or a crashed process being restarted\"."
+        },
+        {
+         "text": "Build",
+         "correct": false,
+         "explain": "Sai: build do dev kích hoạt khi deploy code mới."
+        },
+        {
+         "text": "Release",
+         "correct": false,
+         "explain": "Sai: không có release mới nào được tạo."
+        }
+       ]
+      },
+      {
+       "prompt": "Vì sao sửa code trực tiếp trên server production vi phạm Factor V?",
+       "options": [
+        {
+         "text": "Vì server production thường không có editor",
+         "correct": false,
+         "explain": "Sai: vấn đề không phải công cụ."
+        },
+        {
+         "text": "Vì chỉ ops mới được quyền sửa code trên production, dev thì không",
+         "correct": false,
+         "explain": "Sai: không ai được sửa code lúc runtime, kể cả ops."
+        },
+        {
+         "text": "Vì thay đổi không thể đi ngược về build",
+         "correct": true,
+         "explain": "Đúng: \"there is no way to propagate those changes back to the build stage\"."
+        }
+       ]
+      },
+      {
+       "prompt": "Đổi `REDIS_URL` sang Redis managed mới (không đổi code). Cần làm gì?",
+       "options": [
+        {
+         "text": "Tạo release mới: build cũ + config mới",
+         "correct": true,
+         "explain": "Đúng: build dùng lại, nhưng config thay đổi nên phải là release mới."
+        },
+        {
+         "text": "Build lại image với URL mới",
+         "correct": false,
+         "explain": "Sai: config không nằm trong build. Build lại là thừa và nướng config vào image."
+        },
+        {
+         "text": "Sửa config của release hiện tại",
+         "correct": false,
+         "explain": "Sai: release không được mutate."
+        }
+       ]
+      },
+      {
+       "prompt": "Release ID nào phù hợp với Factor V?",
+       "options": [
+        {
+         "text": "`latest`, luôn trỏ tới bản build mới nhất",
+         "correct": false,
+         "explain": "Sai: không duy nhất, bị ghi đè mỗi lần build."
+        },
+        {
+         "text": "`stable`",
+         "correct": false,
+         "explain": "Sai: nhãn di động, không định danh một release cụ thể."
+        },
+        {
+         "text": "`v100` hoặc `2011-04-06-20:32:17`",
+         "correct": true,
+         "explain": "Đúng: số tăng dần hoặc timestamp là ví dụ của sách."
+        }
+       ]
+      },
+      {
+       "prompt": "Đọc pipeline. Vì sao rollback không trả về đúng trạng thái cũ?",
+       "code": "1  docker build -t shop-api:latest .\n2  docker push shop-api:latest\n3  ssh prod 'docker pull shop-api:latest && docker compose up -d api'",
+       "options": [
+        {
+         "text": "Chỉ vì dòng 3 deploy bằng ssh, tag không liên quan",
+         "correct": false,
+         "explain": "Sai: ssh không phải gốc vấn đề. Gốc là tag `latest` ở dòng 1–2 ghi đè image cũ."
+        },
+        {
+         "text": "Dòng 1–2 ghi đè image cũ bằng `latest`, dòng 3 chạy `latest`: không còn ID để quay về",
+         "correct": true,
+         "explain": "Đúng: thiếu release ID duy nhất thì không có gì để quay về. Tag theo commit SHA và để run chạy một release cố định."
+        },
+        {
+         "text": "Không sao, chỉ cần build lại commit cũ là rollback được",
+         "correct": false,
+         "explain": "Sai: build lại không đảm bảo giống hệt (dependency, base image có thể đã đổi), và config cũng không được ghi lại."
+        }
+       ]
+      },
+      {
+       "prompt": "Các bước rollback đúng theo Factor V là gì?",
+       "options": [
+        {
+         "text": "Checkout commit cũ, build lại, deploy",
+         "correct": false,
+         "explain": "Sai: build lại tốn thời gian và có thể ra artifact khác. Rollback nên dùng release đã có."
+        },
+        {
+         "text": "Chọn release trước trong ledger (vd v56) và chạy process trên release đó, không build",
+         "correct": true,
+         "explain": "Đúng: release bất biến có ID nên rollback chỉ là chọn lại, như symlink của Capistrano."
+        },
+        {
+         "text": "Xóa release lỗi khỏi ledger để release trước tự động trở thành release hiện tại, rồi restart",
+         "correct": false,
+         "explain": "Sai: ledger chỉ ghi thêm. Release lỗi vẫn được giữ để truy vết."
+        }
+       ]
+      },
+      {
+       "prompt": "Entrypoint của container: `git pull && npm install && npm run build && node server.js`. Phân tích?",
+       "options": [
+        {
+         "text": "Đưa việc của build vào run: mỗi lần restart có thể chạy code khác và có thể lỗi lúc không ai trực",
+         "correct": true,
+         "explain": "Đúng: run stage phải ít bộ phận chuyển động nhất có thể."
+        },
+        {
+         "text": "Tốt vì container luôn có code mới nhất",
+         "correct": false,
+         "explain": "Sai: \"mới nhất\" nghĩa là không có release cố định để chạy hay rollback."
+        },
+        {
+         "text": "Chỉ cần bỏ `git pull`, còn build lúc start thì chấp nhận được",
+         "correct": false,
+         "explain": "Chưa đủ: `npm install` và build lúc start vẫn làm run stage phức tạp và phụ thuộc mạng."
+        }
+       ]
+      },
+      {
+       "prompt": "Lợi ích nào KHÔNG đến trực tiếp từ việc tách biệt nghiêm ngặt build/release/run?",
+       "options": [
+        {
+         "text": "Biết chính xác production đang chạy build nào với config nào",
+         "correct": false,
+         "explain": "Đây là lợi ích thật: release ID mô tả đúng trạng thái."
+        },
+        {
+         "text": "Rollback nhanh mà không cần build",
+         "correct": false,
+         "explain": "Đây là lợi ích thật: release bất biến cho phép chọn lại."
+        },
+        {
+         "text": "App tự động scale khi traffic tăng",
+         "correct": true,
+         "explain": "Đúng: scale là chủ đề của process và concurrency (các module sau), không phải Factor V."
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

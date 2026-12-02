@@ -1,0 +1,887 @@
+{
+  "module": "m05",
+  "title": "Process stateless và port binding: app tự phục vụ chính nó (Factor VI–VII)",
+  "objectives": [
+    "Giải thích vì sao process twelve-factor phải stateless và share-nothing, mọi dữ liệu bền vững nằm trong backing service.",
+    "Chuyển session lưu trong memory sang Redis để app chạy đúng khi có nhiều instance sau load balancer.",
+    "Đóng gói một web service tự bind port qua biến `PORT` (không cần webserver container inject lúc runtime) và đặt sau một routing layer.",
+    "Phân tích một kiến trúc dùng sticky session và filesystem cục bộ để chỉ ra điểm gãy khi scale hoặc restart."
+  ],
+  "sections": [
+    {
+      "title": "Vì sao người dùng bị đăng xuất ngẫu nhiên?",
+      "minutes": 22,
+      "blocks": [
+        {
+          "type": "hook",
+          "question": "Team vừa tăng service từ 1 lên 3 instance để chịu tải. Ngay hôm sau, support nhận hàng loạt ticket: \"đang thao tác thì bị đăng xuất\". Code không đổi một dòng. Chuyện gì đã xảy ra?",
+          "text": "Giữ câu trả lời của bạn trong đầu. Cuối section này, bạn sẽ thấy lỗi nằm ở **chỗ app cất dữ liệu**, không phải ở logic đăng nhập.",
+          "generated_example": true
+        },
+        {
+          "type": "text",
+          "title": "App chạy dưới dạng process",
+          "text": "Ở **run stage** (m04), release được khởi chạy thành một hoặc nhiều **process**.\n\n- Đơn giản nhất: một script chạy bằng `python my_script.py` trên laptop.\n- Phức tạp nhất: production chạy nhiều process type, mỗi loại có không hoặc nhiều process.\n\nFactor VI đặt luật cho *mọi* process đó: **stateless và share-nothing**.",
+          "source": {
+            "chapter": "07",
+            "excerpt": "The app is executed in the execution environment as one or more *processes*."
+          }
+        },
+        {
+          "type": "diagram",
+          "title": "1 instance thì chạy, 3 instance thì gãy",
+          "mermaid": "flowchart LR\n  U[\"Trình duyệt (cookie sid=abc)\"] --> LB[Load balancer]\n  LB -->|\"req 1: login\"| W1[\"web.1 (session abc trong RAM)\"]\n  LB -->|\"req 2\"| W2[\"web.2 (RAM trống)\"]\n  LB -->|\"req 3\"| W3[\"web.3 (RAM trống)\"]\n  W2 -.->|\"không thấy session\"| X[\"401 - bị đăng xuất\"]\n  W3 -.-> X",
+          "caption": "Session nằm trong memory của web.1. Load balancer chia request đều, nên 2/3 request rơi vào process không biết bạn là ai.",
+          "generated_example": true
+        },
+        {
+          "type": "text",
+          "title": "Luật của Factor VI",
+          "text": "**Twelve-factor processes are stateless and share-nothing.** Mọi dữ liệu cần tồn tại lâu hơn một request phải nằm trong một **backing service** có state, thường là database (bạn đã học ở m02).\n\nVì sao? Có nhiều process cùng loại thì request sau rất có thể do *process khác* xử lý. Dù chỉ chạy **một** process, một lần restart (deploy code, đổi config, platform dời process sang máy khác) cũng thường xoá sạch memory và filesystem cục bộ.",
+          "source": {
+            "chapter": "07",
+            "excerpt": "Any data that needs to persist must be stored in a stateful [backing service](./backing-services), typically a database."
+          }
+        },
+        {
+          "type": "quiz",
+          "title": "Kiểm tra nhanh",
+          "concepts": [
+            "stateless-process",
+            "process"
+          ],
+          "questions": [
+            {
+              "prompt": "Service của bạn chỉ chạy **đúng 1 process** trên 1 VM. Giữ session trong memory có an toàn không?",
+              "options": [
+                {
+                  "text": "An toàn, vì chỉ có một process nên mọi request đều tới cùng chỗ.",
+                  "correct": false,
+                  "explain": "Sai: sách nhấn mạnh ngay cả khi chỉ chạy một process, một lần restart do deploy hay đổi config cũng thường xoá state cục bộ."
+                },
+                {
+                  "text": "Không, vì deploy, đổi config hay platform dời process đều restart nó và làm mất state.",
+                  "correct": true,
+                  "explain": "Đúng: stateless không chỉ để scale; nó còn giúp process sống sót qua restart, điều xảy ra ở mọi lần deploy."
+                },
+                {
+                  "text": "An toàn nếu VM đủ RAM và process được cấu hình tự khởi động lại khi crash.",
+                  "correct": false,
+                  "explain": "Sai: vấn đề không phải dung lượng RAM mà là RAM của process không tồn tại qua restart."
+                }
+              ]
+            },
+            {
+              "prompt": "Theo Factor VI, dữ liệu nào **phải** nằm trong backing service?",
+              "options": [
+                {
+                  "text": "Chỉ dữ liệu nghiệp vụ như đơn hàng, còn session để trong RAM cho nhanh.",
+                  "correct": false,
+                  "explain": "Sai: session cũng cần tồn tại qua nhiều request, nên cũng là dữ liệu cần persist."
+                },
+                {
+                  "text": "Mọi dữ liệu cần tồn tại sau request/job hiện tại.",
+                  "correct": true,
+                  "explain": "Đúng: \"Any data that needs to persist must be stored in a stateful backing service\"."
+                },
+                {
+                  "text": "Không dữ liệu nào, process tự lo lưu file là đủ.",
+                  "correct": false,
+                  "explain": "Sai: filesystem của process chỉ là cache ngắn hạn, mất khi restart hoặc khi request đến process khác."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Stateless nghĩa là gì: cache trong một giao dịch",
+      "minutes": 24,
+      "blocks": [
+        {
+          "type": "concept-map",
+          "title": "Bản đồ Factor VI",
+          "nodes": [
+            {
+              "id": "proc",
+              "label": "Process",
+              "detail": "Một instance đang chạy của release (m04: run stage)."
+            },
+            {
+              "id": "stateless",
+              "label": "Stateless, share-nothing",
+              "detail": "Process không giữ dữ liệu bền vững, không chia sẻ memory/disk với process khác."
+            },
+            {
+              "id": "cache",
+              "label": "Single-transaction cache",
+              "detail": "Memory/disk chỉ dùng tạm trong một request hoặc một job."
+            },
+            {
+              "id": "bs",
+              "label": "Backing service có state",
+              "detail": "Postgres, Redis, S3... gắn qua URL trong config (m02)."
+            },
+            {
+              "id": "sticky",
+              "label": "Sticky session",
+              "detail": "Cất session trong RAM và mong request sau quay lại đúng process. Bị cấm."
+            },
+            {
+              "id": "build",
+              "label": "Build stage",
+              "detail": "Nơi compile asset, thay vì compile lúc chạy rồi cache trên disk."
+            }
+          ],
+          "edges": [
+            {
+              "from": "proc",
+              "to": "stateless",
+              "label": "phải là"
+            },
+            {
+              "from": "stateless",
+              "to": "cache",
+              "label": "chỉ cho phép"
+            },
+            {
+              "from": "stateless",
+              "to": "bs",
+              "label": "dữ liệu bền vững ở"
+            },
+            {
+              "from": "sticky",
+              "to": "stateless",
+              "label": "vi phạm"
+            },
+            {
+              "from": "stateless",
+              "to": "build",
+              "label": "asset compile ở"
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "title": "Memory và disk: chỉ là nháp",
+          "text": "Process **được phép** dùng memory hoặc filesystem như một **cache ngắn, trong một giao dịch**. Ví dụ của sách: tải một file lớn, xử lý nó, rồi ghi *kết quả* vào database.\n\nĐiều bị cấm là **giả định** thứ đã cache sẽ còn ở request hoặc job sau. Hãy nghĩ: worker tạo PDF hoá đơn có thể ghi file tạm vào `/tmp`, nhưng file cuối cùng phải lên S3 trước khi job kết thúc.",
+          "source": {
+            "chapter": "07",
+            "excerpt": "The memory space or filesystem of the process can be used as a brief, single-transaction cache."
+          }
+        },
+        {
+          "type": "visual-explainer",
+          "title": "Ba cách state cục bộ biến mất",
+          "steps": [
+            {
+              "title": "Request đến process khác",
+              "text": "Có nhiều process cùng loại, load balancer không hứa request sau quay lại process cũ.",
+              "mermaid": "flowchart LR\n  R1[\"Request 1\"] --> P1[web.1]\n  R2[\"Request 2\"] --> P2[web.2]\n  P1 --> M1[\"RAM: cart=3 món\"]\n  P2 --> M2[\"RAM: trống\"]"
+            },
+            {
+              "title": "Deploy hoặc đổi config",
+              "text": "Release mới (m04) nghĩa là process mới. Process cũ bị tắt, memory và disk của nó đi theo.",
+              "mermaid": "flowchart LR\n  A[\"web.1 (v41)\"] -->|\"deploy v42\"| B[\"web.1 (v42) - RAM mới, disk mới\"]"
+            },
+            {
+              "title": "Platform dời process",
+              "text": "Execution environment có thể chuyển process sang máy vật lý khác bất cứ lúc nào, ví dụ Kubernetes drain node để bảo trì.",
+              "mermaid": "flowchart LR\n  N1[\"Node A: web.1\"] -->|\"reschedule\"| N2[\"Node B: web.1 mới\"]"
+            }
+          ],
+          "source": {
+            "chapter": "07",
+            "excerpt": "a restart (triggered by code deploy, config change, or the execution environment relocating the process to a different physical location) will usually wipe out all local (e.g., memory and filesystem) state."
+          }
+        },
+        {
+          "type": "sort-match",
+          "title": "Dữ liệu này nên ở đâu?",
+          "mode": "sort",
+          "concepts": [
+            "stateless-process",
+            "sticky-session"
+          ],
+          "instruction": "Kéo từng loại dữ liệu vào nơi lưu đúng theo Factor VI.",
+          "categories": [
+            "Memory/disk của process (trong 1 giao dịch)",
+            "Backing service (Redis, Postgres, S3)",
+            "Build stage (đóng gói vào artifact)"
+          ],
+          "items": [
+            {
+              "text": "Session đăng nhập của người dùng",
+              "answer": "Backing service (Redis, Postgres, S3)"
+            },
+            {
+              "text": "Ảnh avatar người dùng upload",
+              "answer": "Backing service (Redis, Postgres, S3)"
+            },
+            {
+              "text": "File CSV 2 GB tải về để import, xử lý xong là bỏ",
+              "answer": "Memory/disk của process (trong 1 giao dịch)"
+            },
+            {
+              "text": "Kết quả query dùng lại nhiều lần trong cùng một request",
+              "answer": "Memory/disk của process (trong 1 giao dịch)"
+            },
+            {
+              "text": "CSS/JS đã minify và gắn hash",
+              "answer": "Build stage (đóng gói vào artifact)"
+            },
+            {
+              "text": "Giỏ hàng chưa thanh toán",
+              "answer": "Backing service (Redis, Postgres, S3)"
+            }
+          ],
+          "generated_example": true
+        },
+        {
+          "type": "text",
+          "title": "Asset: compile ở build, không ở runtime",
+          "text": "Một số asset packager (như django-assetpackager) dùng filesystem làm cache cho asset đã compile lúc chạy. Process thứ hai hoặc process sau restart sẽ không có cache đó.\n\nTwelve-factor app ưu tiên compile asset ở **build stage** (m04). Ví dụ của bạn: `npm run build` trong Dockerfile, để image đã chứa sẵn bundle; process chỉ việc phục vụ.",
+          "source": {
+            "chapter": "07",
+            "excerpt": "A twelve-factor app prefers to do this compiling during the [build stage](/build-release-run)."
+          }
+        },
+        {
+          "type": "quiz",
+          "title": "Đúng hay vi phạm?",
+          "concepts": [
+            "stateless-process"
+          ],
+          "questions": [
+            {
+              "prompt": "Worker resize ảnh: tải ảnh gốc về `/tmp`, resize, upload bản nhỏ lên S3, xoá file tạm. Có vi phạm Factor VI không?",
+              "options": [
+                {
+                  "text": "Có, vì mọi thao tác ghi đĩa cục bộ đều bị cấm.",
+                  "correct": false,
+                  "explain": "Sai: sách cho phép dùng filesystem như cache ngắn, trong một giao dịch."
+                },
+                {
+                  "text": "Không, vì `/tmp` chỉ là nháp trong một job, kết quả bền vững nằm ở S3.",
+                  "correct": true,
+                  "explain": "Đúng: đây đúng là mẫu \"download, operate, store results\" của sách."
+                },
+                {
+                  "text": "Không vi phạm, miễn là giữ file trong `/tmp` để job sau dùng lại cho nhanh.",
+                  "correct": false,
+                  "explain": "Sai: giả định file còn ở job sau chính là điều Factor VI cấm."
+                }
+              ]
+            },
+            {
+              "prompt": "App Django compile SCSS lần đầu có request rồi cache file CSS trên disk của container. Cách sửa phù hợp nhất?",
+              "options": [
+                {
+                  "text": "Bật sticky session để người dùng luôn về container đã có cache.",
+                  "correct": false,
+                  "explain": "Sai: sticky session là vi phạm twelve-factor và không cứu được trường hợp restart."
+                },
+                {
+                  "text": "Mount một volume chung cho mọi container để chia sẻ cache.",
+                  "correct": false,
+                  "explain": "Sai: chia sẻ filesystem giữa process đi ngược share-nothing; đây vẫn là state cục bộ trá hình."
+                },
+                {
+                  "text": "Compile asset ở build stage để image đã có CSS.",
+                  "correct": true,
+                  "explain": "Đúng: sách khuyên chuyển việc compile asset sang build stage."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "reflect",
+          "title": "Soi vào service của bạn",
+          "prompts": [
+            "Trong service chính của team, có chỗ nào đọc lại một biến global, Map trong memory hoặc file trên disk ở request *sau* không?",
+            "Nếu ngày mai platform restart toàn bộ process lúc 10h sáng, người dùng sẽ mất gì?"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Sticky session và cách chuyển session sang Redis",
+      "minutes": 26,
+      "blocks": [
+        {
+          "type": "text",
+          "title": "Sticky session: bị cấm",
+          "text": "**Sticky session** = cache session của người dùng trong memory của process, rồi cấu hình load balancer để request sau của cùng người đó quay về đúng process cũ.\n\nSách nói thẳng: *sticky sessions are a violation of twelve-factor and should never be used or relied upon*. Session nên nằm trong datastore có **time-expiration** như **Memcached** hoặc **Redis**: hết hạn tự xoá, mọi process đều đọc được.",
+          "source": {
+            "chapter": "07",
+            "excerpt": "Sticky sessions are a violation of twelve-factor and should never be used or relied upon."
+          }
+        },
+        {
+          "type": "diagram",
+          "title": "Sticky session vs session store dùng chung",
+          "mermaid": "flowchart TD\n  subgraph A[\"Sticky session - vi phạm\"]\n    U1[User] --> LB1[\"LB (affinity cookie)\"]\n    LB1 --> P1[\"web.1 (session trong RAM)\"]\n    LB1 -.->|\"web.1 restart thì mất session\"| P2[web.2]\n  end\n  subgraph B[\"Stateless - đúng\"]\n    U2[User] --> LB2[\"LB (round-robin)\"]\n    LB2 --> Q1[web.1]\n    LB2 --> Q2[web.2]\n    Q1 --> R[(\"Redis (TTL 30 phút)\")]\n    Q2 --> R\n  end",
+          "caption": "Bên trái: người dùng bị \"dính\" vào một process, mất session khi process chết. Bên phải: process nào cũng phục vụ được, vì session ở Redis.",
+          "generated_example": true
+        },
+        {
+          "type": "code-lab",
+          "title": "Lab: chuyển session từ memory sang store dùng chung",
+          "concepts": [
+            "stateless-process",
+            "sticky-session"
+          ],
+          "language": "javascript",
+          "task": "Code mô phỏng 2 web process sau load balancer round-robin, session đang nằm trong `Map` riêng của từng process nên request rơi vào `web.2` bị \"chưa đăng nhập\". Hãy:\n\n1. Viết `createStore()` mô phỏng Redis (một `Map` dùng chung, `set(key, value, ttl)` và `get(key)`).\n2. Cho cả 2 instance dùng chung store này.\n3. Đọc TTL từ `SESSION_TTL_SECONDS` (mặc định 1800) và in dòng `store: ttl=<n>s` trước khi login.\n\nKết quả: mọi request đều thấy `viet`.",
+          "code": "// Mô phỏng 2 web process sau load balancer round-robin\nconst SESSION_TTL = 1800; // TODO: đọc từ env SESSION_TTL_SECONDS\n\nfunction createInstance(name) {\n  const sessions = new Map(); // state nằm trong memory của process\n  return {\n    name,\n    login(user) { const sid = 'sid-' + user; sessions.set(sid, { user }); return sid; },\n    me(sid) { const s = sessions.get(sid); return s ? s.user : null; }\n  };\n}\n\nconst instances = [createInstance('web.1'), createInstance('web.2')];\nlet rr = 0;\nconst route = () => instances[rr++ % instances.length];\n\nconst sid = route().login('viet');\nfor (let i = 0; i < 3; i++) {\n  const inst = route();\n  console.log(inst.name + ': ' + (inst.me(sid) || 'chưa đăng nhập'));\n}",
+          "env": {
+            "SESSION_TTL_SECONDS": "900"
+          },
+          "expected_output": "store: ttl=900s\nweb.2: viet\nweb.1: viet\nweb.2: viet",
+          "hint": "Tạo store **một lần** bên ngoài `createInstance` rồi truyền vào làm tham số. Đọc env bằng `Number(process.env.SESSION_TTL_SECONDS || 1800)`.",
+          "solution": "const SESSION_TTL = Number(process.env.SESSION_TTL_SECONDS || 1800);\n\n// Mô phỏng Redis: backing service dùng chung, có time-expiration\nfunction createStore() {\n  const data = new Map();\n  return {\n    set(key, value, ttl) { data.set(key, { value, ttl }); },\n    get(key) { const e = data.get(key); return e ? e.value : null; }\n  };\n}\nconst redis = createStore();\n\nfunction createInstance(name, store) {\n  return {\n    name,\n    login(user) { const sid = 'sid-' + user; store.set(sid, { user }, SESSION_TTL); return sid; },\n    me(sid) { const s = store.get(sid); return s ? s.user : null; }\n  };\n}\n\nconst instances = [createInstance('web.1', redis), createInstance('web.2', redis)];\nlet rr = 0;\nconst route = () => instances[rr++ % instances.length];\n\nconsole.log('store: ttl=' + SESSION_TTL + 's');\nconst sid = route().login('viet');\nfor (let i = 0; i < 3; i++) {\n  const inst = route();\n  console.log(inst.name + ': ' + (inst.me(sid) || 'chưa đăng nhập'));\n}",
+          "generated_example": true
+        },
+        {
+          "type": "code-lab",
+          "title": "Chạy thật: 2 process sau nginx, session ở Redis",
+          "concepts": [
+            "stateless-process",
+            "routing-layer"
+          ],
+          "language": "yaml",
+          "task": "Với một app Express của team (cấu hình session như đoạn `app.js` trích ở cuối, đọc `REDIS_URL`, `SESSION_SECRET` và `PORT` từ env):\n\n1. Chạy compose với session **in-memory** (bỏ Redis store), đăng nhập rồi refresh vài lần ở `localhost:8080`: quan sát bị đăng xuất.\n2. Bật Redis store, chạy lại, xác nhận session giữ nguyên.\n3. `docker compose restart web` và kiểm tra bạn vẫn còn đăng nhập.",
+          "code": "# docker-compose.yml (dev) — 2 web process sau nginx, session ở Redis\nservices:\n  web:\n    build: .\n    environment:\n      PORT: \"5000\"\n      REDIS_URL: redis://redis:6379/0\n      SESSION_TTL_SECONDS: \"1800\"\n      SESSION_SECRET: dev-only-secret   # mọi replica phải dùng CHUNG secret\n    deploy:\n      replicas: 2\n  redis:\n    image: redis:7.2\n  router:\n    image: nginx:1.27\n    ports: [\"8080:80\"]\n    volumes: [\"./nginx.conf:/etc/nginx/conf.d/default.conf:ro\"]\n    depends_on: [web]\n\n# nginx.conf\n# server {\n#   listen 80;\n#   location / { proxy_pass http://web:5000; }\n# }\n\n# app.js (trích) — express-session + connect-redis@7 + redis@4\n# const session = require('express-session');\n# const RedisStore = require('connect-redis').default;\n# const { createClient } = require('redis');\n# const client = createClient({ url: process.env.REDIS_URL });\n# client.connect();\n# app.use(session({\n#   store: new RedisStore({ client, ttl: Number(process.env.SESSION_TTL_SECONDS || 1800) }),\n#   secret: process.env.SESSION_SECRET,\n#   resave: false,\n#   saveUninitialized: false\n# }));\n# app.listen(Number(process.env.PORT || 5000));",
+          "hint": "nginx proxy tới tên service `web`; Docker DNS sẽ trả về IP của cả 2 replica. Với `express-session` in-memory, mỗi replica có MemoryStore riêng. Cookie session được ký bằng `secret`: nếu mỗi replica có secret khác nhau thì vẫn bị đăng xuất dù đã dùng Redis, nên `SESSION_SECRET` phải giống nhau ở mọi process.",
+          "run_locally": "docker compose up --build\n# mở http://localhost:8080, đăng nhập, refresh nhiều lần\ndocker compose restart web\ndocker compose logs -f web",
+          "generated_example": true
+        },
+        {
+          "type": "debug-challenge",
+          "title": "Avatar biến mất khi có 2 process",
+          "concepts": [
+            "stateless-process",
+            "port-binding"
+          ],
+          "language": "javascript",
+          "instruction": "API upload avatar chạy tốt trên laptop. Lên staging với 2 replica, khoảng nửa số lần xem avatar trả 404, và sau mỗi deploy thì mất hết. Bấm vào các dòng vi phạm Factor VI–VII.",
+          "code": "const express = require('express');\nconst fs = require('fs');\nconst app = express();\nconst avatars = {};\n\napp.post('/avatars/:id', express.raw({ type: 'image/*', limit: '5mb' }), (req, res) => {\n  fs.writeFileSync('/tmp/uploads/' + req.params.id + '.png', req.body);\n  avatars[req.params.id] = { uploadedAt: Date.now() };\n  res.status(201).end();\n});\n\napp.get('/avatars/:id', (req, res) => {\n  if (!avatars[req.params.id]) return res.status(404).end();\n  res.sendFile('/tmp/uploads/' + req.params.id + '.png');\n});\n\napp.listen(3000);",
+          "bugs": [
+            {
+              "line": 7,
+              "explain": "Ghi file bền vững vào disk cục bộ (`/tmp/uploads`). Replica khác không có file, deploy/restart thì mất. Upload lên object storage (S3) gắn qua `S3_BUCKET` trong config."
+            },
+            {
+              "line": 8,
+              "explain": "Metadata avatar cất trong object `avatars` ở memory của process. Lưu vào Postgres (hoặc metadata của object S3)."
+            },
+            {
+              "line": 13,
+              "explain": "Request GET giả định state từ request POST trước còn trong memory của *cùng* process. Với 2 replica, request thường rơi vào process khác nên trả 404."
+            },
+            {
+              "line": 17,
+              "explain": "Port hardcode `3000`. Factor VII chỉ yêu cầu app tự bind port; nhưng port là giá trị thay đổi giữa các deploy (config, Factor III), nên đọc `process.env.PORT` để môi trường quyết định port của từng process."
+            }
+          ],
+          "generated_example": true
+        },
+        {
+          "type": "self-assess",
+          "title": "Bạn đã chắc tay với stateless chưa?",
+          "statements": [
+            "Tôi nhận ra được state ẩn trong process (biến global, Map, file cục bộ) khi đọc code.",
+            "Tôi biết chuyển session in-memory sang Redis có TTL.",
+            "Tôi giải thích được cho team vì sao không bật sticky session để \"chữa cháy\"."
+          ],
+          "scale": [
+            "Chưa",
+            "Mơ hồ",
+            "Khá chắc",
+            "Dạy lại được"
+          ],
+          "interpretation": "Nếu có câu dưới \"Khá chắc\", làm lại code-lab session và debug-challenge trước khi sang port binding."
+        }
+      ]
+    },
+    {
+      "title": "Port binding và routing layer",
+      "minutes": 24,
+      "blocks": [
+        {
+          "type": "diagram",
+          "title": "Webserver container vs app tự chứa",
+          "mermaid": "flowchart LR\n  subgraph Old[\"Webserver container\"]\n    H[\"Apache HTTPD / Tomcat\"] -->|\"inject lúc runtime\"| M[\"App (module PHP / WAR)\"]\n  end\n  subgraph New[\"Twelve-factor: self-contained\"]\n    D[\"Dependency: express / Tornado / Jetty\"] --> A[\"App process\"]\n    A -->|\"bind PORT\"| P((\":5000\"))\n  end\n  RL[\"Routing layer (api.example.com)\"] --> P",
+          "caption": "Bên trái, app sống nhờ webserver được cài sẵn trong môi trường. Bên phải, app tự mang webserver library theo dependency declaration và tự bind port."
+        },
+        {
+          "type": "text",
+          "title": "Factor VII: export service qua port",
+          "text": "Web app đôi khi chạy *bên trong* một webserver container: PHP là module của Apache HTTPD, Java chạy trong Tomcat.\n\n**Twelve-factor app hoàn toàn tự chứa (self-contained)**: nó thêm một webserver library qua dependency declaration (m01), sách nêu Tornado (Python), Thin (Ruby), Jetty (JVM); với Node thì tương đương là `express`, rồi **bind vào một port** và lắng nghe request. Tất cả xảy ra trong *user space*, trong code của app.\n\nHợp đồng với execution environment rất gọn: *bind một port để phục vụ request*.",
+          "source": {
+            "chapter": "08",
+            "excerpt": "The contract with the execution environment is binding to a port to serve requests."
+          }
+        },
+        {
+          "type": "text",
+          "title": "Local vs deploy",
+          "text": "- **Local**: dev mở `http://localhost:5000/` để gọi service app export ra.\n- **Deploy**: một **routing layer** nhận request từ hostname công khai và chuyển tới các web process đã bind port.\n\nTrong bối cảnh của bạn, routing layer có thể là nginx, một Kubernetes Ingress + Service, hay load balancer của cloud. Kết hợp với Factor VI: vì process stateless, routing layer được tự do chia request cho bất kỳ process nào.",
+          "source": {
+            "chapter": "08",
+            "excerpt": "In deployment, a routing layer handles routing requests from a public-facing hostname to the port-bound web processes."
+          }
+        },
+        {
+          "type": "code-lab",
+          "title": "Lab: tự bind PORT và dựng routing layer mini",
+          "concepts": [
+            "port-binding",
+            "routing-layer"
+          ],
+          "language": "javascript",
+          "task": "Nền tảng chạy 2 web process và cấp cho mỗi process một `PORT` (mô phỏng bằng `WEB_PORTS`). Hãy:\n\n1. Sửa `startWebProcess` để bind vào `env.PORT`, mặc định `5000`, thay vì hardcode 80.\n2. Viết routing layer round-robin: với mỗi path trong `paths`, in `<PUBLIC_HOST><path> -> <name>:<port>`.",
+          "code": "// Nền tảng chạy 2 web process; mỗi process nhận PORT riêng qua env.\n// Ở đây mô phỏng bằng WEB_PORTS (mỗi phần tử là PORT của một process).\nconst assigned = (process.env.WEB_PORTS || '').split(',');\n\nfunction startWebProcess(name, env) {\n  const port = 80; // BUG: hardcode, bỏ qua PORT mà nền tảng cấp cho process này\n  console.log(name + ' listening on :' + port);\n  return { name, port };\n}\n\nconst procs = assigned.map((p, i) => startWebProcess('web.' + (i + 1), { PORT: p }));\n\n// TODO: routing layer chuyển request từ hostname công khai tới các process (round-robin)\nconst HOST = process.env.PUBLIC_HOST;\nconst paths = ['/orders', '/users', '/health'];",
+          "env": {
+            "WEB_PORTS": "8081,8082",
+            "PUBLIC_HOST": "api.example.com"
+          },
+          "expected_output": "web.1 listening on :8081\nweb.2 listening on :8082\napi.example.com/orders -> web.1:8081\napi.example.com/users -> web.2:8082\napi.example.com/health -> web.1:8081",
+          "hint": "`Number(env.PORT || 5000)`. Cho routing layer một biến đếm `next`, chọn `procs[next++ % procs.length]`.",
+          "solution": "const assigned = (process.env.WEB_PORTS || '').split(',');\n\nfunction startWebProcess(name, env) {\n  const port = Number(env.PORT || 5000); // app tự bind port lấy từ env\n  console.log(name + ' listening on :' + port);\n  return { name, port };\n}\n\nconst procs = assigned.map((p, i) => startWebProcess('web.' + (i + 1), { PORT: p }));\n\n// Routing layer: hostname công khai -> các web process đã bind port\nconst HOST = process.env.PUBLIC_HOST;\nlet next = 0;\nfunction routeRequest(path) {\n  const target = procs[next++ % procs.length];\n  console.log(HOST + path + ' -> ' + target.name + ':' + target.port);\n}\n\nconst paths = ['/orders', '/users', '/health'];\npaths.forEach(routeRequest);",
+          "generated_example": true
+        },
+        {
+          "type": "text",
+          "title": "Không chỉ HTTP, và app thành backing service",
+          "text": "Port binding không chỉ dành cho HTTP. Gần như mọi server software đều chạy được theo kiểu một process bind port và chờ request: **ejabberd** (XMPP), **Redis** (Redis protocol).\n\nHệ quả quan trọng: một app có thể trở thành **backing service** cho app khác. App tiêu thụ chỉ cần URL của app kia làm **resource handle** trong config (m02), ví dụ `USERS_API_URL=http://users-api:5000`.",
+          "source": {
+            "chapter": "08",
+            "excerpt": "Note also that the port-binding approach means that one app can become the [backing service](./backing-services) for another app, by providing the URL to the backing app as a resource handle in the [config](./config) for the consuming app."
+          }
+        },
+        {
+          "type": "scenario",
+          "title": "Service billing cần dữ liệu user",
+          "concepts": [
+            "port-binding",
+            "routing-layer"
+          ],
+          "intro": "Team bạn sở hữu `users-api` (Node, bind `PORT`). Team khác viết service `billing` và cần thông tin user để xuất hoá đơn. Họ hỏi bạn cách tích hợp.",
+          "start": "a",
+          "nodes": {
+            "a": {
+              "text": "Bạn đề xuất cách nào?",
+              "choices": [
+                {
+                  "text": "Cho billing đọc thẳng bảng `users` trong Postgres của users-api.",
+                  "next": "db",
+                  "feedback": "Nhanh trước mắt, nhưng billing bị trói vào schema nội bộ của bạn."
+                },
+                {
+                  "text": "Đóng gói code users-api thành thư viện để billing import.",
+                  "next": "lib",
+                  "feedback": "Code chung nên là library (m01), nhưng dữ liệu user vẫn phải đến từ đâu đó."
+                },
+                {
+                  "text": "Billing gọi users-api qua HTTP, URL đặt trong config `USERS_API_URL`.",
+                  "next": "url",
+                  "feedback": "Đúng tinh thần Factor VII: users-api trở thành backing service của billing."
+                }
+              ]
+            },
+            "db": {
+              "text": "Một tháng sau bạn đổi tên cột `full_name`. Billing lỗi hàng loạt lúc chạy batch cuối tháng.",
+              "outcome": "bad"
+            },
+            "lib": {
+              "text": "Billing import thư viện nhưng thư viện vẫn cần kết nối DB của bạn. Mỗi lần bạn release, billing phải nâng version và deploy theo.",
+              "outcome": "bad"
+            },
+            "url": {
+              "text": "Billing đặt `USERS_API_URL=http://users-api.internal:5000`. Ở staging, giá trị này phải trỏ tới đâu?",
+              "choices": [
+                {
+                  "text": "Trỏ tới users-api của staging, chỉ đổi env var.",
+                  "next": "env",
+                  "feedback": "Đúng: resource handle khác nhau giữa các deploy, code billing không đổi."
+                },
+                {
+                  "text": "Hardcode URL production trong code billing để \"luôn có dữ liệu thật\".",
+                  "next": "hard",
+                  "feedback": "Vi phạm Factor III và để staging ghi bẩn vào production."
+                }
+              ]
+            },
+            "env": {
+              "text": "Khi users-api scale từ 2 lên 6 process, billing cần làm gì?",
+              "choices": [
+                {
+                  "text": "Không gì cả: routing layer/Service đứng trước các process, URL giữ nguyên.",
+                  "next": "good",
+                  "feedback": "Đúng: billing chỉ biết một URL; routing layer chia tải cho các process port-bound."
+                },
+                {
+                  "text": "Cập nhật billing để biết danh sách IP:port của cả 6 process.",
+                  "next": "ok",
+                  "feedback": "Chạy được, nhưng billing phải theo dõi formation của bạn. Đó là việc của routing layer."
+                }
+              ]
+            },
+            "hard": {
+              "text": "Một bài test ở staging tạo 300 hoá đơn giả gắn với user thật trên production.",
+              "outcome": "bad"
+            },
+            "good": {
+              "text": "Billing tích hợp xong trong một ngày, hai team deploy độc lập, scale độc lập.",
+              "outcome": "good"
+            },
+            "ok": {
+              "text": "Tích hợp được, nhưng mỗi lần bạn scale, billing lại phải cập nhật config. Thêm một routing layer sẽ gỡ sự phụ thuộc này.",
+              "outcome": "ok"
+            }
+          },
+          "generated_example": true
+        },
+        {
+          "type": "quiz",
+          "title": "Port binding: kiểm tra hiểu",
+          "concepts": [
+            "port-binding",
+            "routing-layer"
+          ],
+          "questions": [
+            {
+              "prompt": "Một app Java được đóng gói thành file WAR, deploy bằng cách copy vào thư mục `webapps/` của Tomcat có sẵn trên server. Đánh giá theo Factor VII?",
+              "options": [
+                {
+                  "text": "Đạt, vì app vẫn nhận HTTP qua port 8080 mà Tomcat đang mở sẵn trên server.",
+                  "correct": false,
+                  "explain": "Sai: chính Tomcat bind port; app dựa vào webserver được inject sẵn trong môi trường, nên không self-contained."
+                },
+                {
+                  "text": "Vi phạm: app dựa vào Tomcat có sẵn; nên nhúng Jetty và tự bind port.",
+                  "correct": true,
+                  "explain": "Đúng: sách nêu Tomcat là ví dụ webserver container và Jetty là lựa chọn nhúng trong app."
+                },
+                {
+                  "text": "Đạt, miễn là có Dockerfile và image được build lại cho mỗi release.",
+                  "correct": false,
+                  "explain": "Sai: container hoá không tự biến app thành self-contained nếu app vẫn chỉ là module chạy trong Tomcat."
+                }
+              ]
+            },
+            {
+              "prompt": "Phát biểu nào **sai** về port binding?",
+              "options": [
+                {
+                  "text": "Redis cũng export dịch vụ bằng cách bind port.",
+                  "correct": false,
+                  "explain": "Phát biểu này đúng theo sách: Redis nói Redis protocol qua một port."
+                },
+                {
+                  "text": "Port binding chỉ áp dụng cho HTTP.",
+                  "correct": true,
+                  "explain": "Đây là phát biểu sai, nên là đáp án: sách nói gần như mọi server software đều chạy được qua port binding."
+                },
+                {
+                  "text": "Ở deploy, routing layer chuyển request từ hostname công khai tới các web process.",
+                  "correct": false,
+                  "explain": "Phát biểu này đúng, đó là vai trò routing layer trong sách."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Tổng kết và cổng mastery",
+      "minutes": 24,
+      "blocks": [
+        {
+          "type": "recap",
+          "takeaways": [
+            "Memory và disk của process chỉ là cache trong một giao dịch; dữ liệu cần tồn tại đi vào backing service.",
+            "Không sticky session: session ở Redis/Memcached có TTL, process nào cũng phục vụ được.",
+            "Asset compile ở build stage, không compile rồi cache lúc chạy.",
+            "App tự chứa: mang webserver library theo dependency và tự export HTTP qua `PORT`.",
+            "Routing layer đưa request từ hostname công khai tới process; qua URL, app này thành backing service của app khác."
+          ]
+        },
+        {
+          "type": "glossary",
+          "terms": [
+            {
+              "en": "Process",
+              "vi": "Tiến trình",
+              "definition": "Một instance đang chạy của release trong execution environment."
+            },
+            {
+              "en": "Stateless, share-nothing",
+              "vi": "Phi trạng thái, không chia sẻ",
+              "definition": "Process không giữ dữ liệu bền vững và không chia sẻ memory/disk với process khác."
+            },
+            {
+              "en": "Single-transaction cache",
+              "vi": "Cache trong một giao dịch",
+              "definition": "Dùng memory/disk tạm thời trong phạm vi một request hoặc job."
+            },
+            {
+              "en": "Sticky session",
+              "vi": "Phiên dính",
+              "definition": "Giữ session trong RAM process và định tuyến người dùng về đúng process đó. Vi phạm twelve-factor."
+            },
+            {
+              "en": "Webserver container",
+              "vi": "Container máy chủ web",
+              "definition": "Webserver có sẵn (Apache HTTPD, Tomcat) mà app được inject vào lúc runtime."
+            },
+            {
+              "en": "Port binding",
+              "vi": "Gắn cổng",
+              "definition": "App tự export service bằng cách bind một port và lắng nghe request."
+            },
+            {
+              "en": "Routing layer",
+              "vi": "Tầng định tuyến",
+              "definition": "Thành phần chuyển request từ hostname công khai tới các web process port-bound."
+            }
+          ]
+        },
+        {
+          "type": "mission",
+          "title": "Săn state trong process",
+          "goal": "Tìm và ghi nhận mọi state trong process của một service team đang maintain, rồi chứng minh bằng chạy 2 instance song song ở staging.",
+          "steps": [
+            "Grep service tìm state ẩn: `new Map(`, biến global có ghi, `fs.writeFile`, `/tmp`, `MemoryStore`, cache tự viết.",
+            "Kiểm tra cấu hình load balancer/Ingress xem có bật sticky session (cookie affinity) không.",
+            "Kiểm tra web process có đọc `PORT` từ env và tự bind port không, hay phụ thuộc webserver ngoài.",
+            "Scale service lên 2 instance ở staging, thử đăng nhập, upload, thao tác nhiều bước; ghi lại chỗ gãy.",
+            "Mở ticket cho từng điểm: state hiện ở đâu, nên chuyển sang backing service nào (Redis, Postgres, S3)."
+          ],
+          "days": 7,
+          "evidence": "Ticket (hoặc tài liệu 1 trang) liệt kê các chỗ giữ state, kết quả thử 2 instance ở staging và đề xuất nơi lưu thay thế.",
+          "generated_example": true
+        },
+        {
+          "type": "mastery-check",
+          "title": "Cổng m05",
+          "pass_score": 0.8,
+          "concepts": [
+            "process",
+            "stateless-process",
+            "sticky-session",
+            "port-binding",
+            "routing-layer"
+          ],
+          "questions": [
+            {
+              "prompt": "Team tăng web từ 1 lên 4 replica, người dùng bị mất giỏ hàng ngẫu nhiên. Nguyên nhân khả dĩ nhất?",
+              "options": [
+                {
+                  "text": "Redis quá tải nên thỉnh thoảng trả về giỏ hàng rỗng.",
+                  "correct": false,
+                  "explain": "Sai: nếu giỏ hàng ở Redis thì mọi replica đều thấy; triệu chứng ngẫu nhiên theo replica chỉ ra state trong process."
+                },
+                {
+                  "text": "Giỏ hàng lưu trong memory của từng process.",
+                  "correct": true,
+                  "explain": "Đúng: request sau rơi vào process khác, không có giỏ hàng đó."
+                },
+                {
+                  "text": "Thiếu sticky session ở load balancer.",
+                  "correct": false,
+                  "explain": "Sai: sticky session là vi phạm twelve-factor và vẫn mất dữ liệu khi process restart."
+                }
+              ]
+            },
+            {
+              "prompt": "Câu nào mô tả đúng cách Factor VI cho phép dùng memory/disk của process?",
+              "options": [
+                {
+                  "text": "Dùng như cache ngắn, trong một request hoặc job.",
+                  "correct": true,
+                  "explain": "Đúng: \"a brief, single-transaction cache\"."
+                },
+                {
+                  "text": "Dùng như cache chia sẻ giữa các request để giảm tải DB.",
+                  "correct": false,
+                  "explain": "Sai: không được giả định cache còn ở request sau."
+                },
+                {
+                  "text": "Không được dùng dưới bất kỳ hình thức nào.",
+                  "correct": false,
+                  "explain": "Sai: sách cho phép dùng tạm trong một giao dịch."
+                }
+              ]
+            },
+            {
+              "prompt": "Bạn chỉ chạy **một** process. Điều gì vẫn có thể xoá state cục bộ?",
+              "options": [
+                {
+                  "text": "Không gì cả nếu process không crash.",
+                  "correct": false,
+                  "explain": "Sai: còn deploy, đổi config, platform dời process."
+                },
+                {
+                  "text": "Chỉ khi máy hết RAM và OOM killer phải can thiệp vào process.",
+                  "correct": false,
+                  "explain": "Sai: restart theo kế hoạch cũng đủ xoá state."
+                },
+                {
+                  "text": "Deploy code, đổi config hoặc platform dời process sang máy khác.",
+                  "correct": true,
+                  "explain": "Đúng: sách liệt kê đúng ba nguyên nhân này."
+                }
+              ]
+            },
+            {
+              "prompt": "Session nên lưu ở đâu theo sách?",
+              "options": [
+                {
+                  "text": "Trong file JSON trên một volume mount chung cho mọi container của service.",
+                  "correct": false,
+                  "explain": "Sai: chia sẻ filesystem là state cục bộ trá hình, đi ngược share-nothing."
+                },
+                {
+                  "text": "Trong datastore có time-expiration như Redis hoặc Memcached.",
+                  "correct": true,
+                  "explain": "Đúng: sách gợi ý đúng hai cái tên này."
+                },
+                {
+                  "text": "Trong RAM process, kèm sticky session.",
+                  "correct": false,
+                  "explain": "Sai: sticky session \"should never be used or relied upon\"."
+                }
+              ]
+            },
+            {
+              "prompt": "Đoạn code sau vi phạm điều gì khi chạy nhiều process?",
+              "options": [
+                {
+                  "text": "Không vi phạm, vì Map rất nhanh.",
+                  "correct": false,
+                  "explain": "Sai: tốc độ không liên quan; Map chỉ tồn tại trong một process."
+                },
+                {
+                  "text": "Port binding, vì không gọi `listen`.",
+                  "correct": false,
+                  "explain": "Sai: đoạn này không nói về port; lỗi là state giữ qua request."
+                },
+                {
+                  "text": "Stateless: token nằm trong RAM của một process.",
+                  "correct": true,
+                  "explain": "Đúng: lưu token có TTL trong Redis/DB."
+                }
+              ],
+              "code": "const resetTokens = new Map();\napp.post('/forgot', (req, res) => { resetTokens.set(token, req.body.email); /* gửi mail */ });\napp.post('/reset', (req, res) => { const email = resetTokens.get(req.body.token); /* ... */ });"
+            },
+            {
+              "prompt": "App compile SASS ở request đầu tiên rồi cache CSS trên disk. Cách đúng?",
+              "options": [
+                {
+                  "text": "Compile ở build stage để artifact có sẵn CSS.",
+                  "correct": true,
+                  "explain": "Đúng: sách khuyên đóng gói asset ở build stage."
+                },
+                {
+                  "text": "Warm-up: gọi một request ngay sau khi start.",
+                  "correct": false,
+                  "explain": "Sai: mỗi process mới vẫn phải tự compile, và cache vẫn nằm trên disk cục bộ."
+                },
+                {
+                  "text": "Copy CSS giữa các container bằng cron.",
+                  "correct": false,
+                  "explain": "Sai: tạo state chia sẻ giữa process, đi ngược share-nothing."
+                }
+              ]
+            },
+            {
+              "prompt": "\"Self-contained\" trong Factor VII nghĩa là gì?",
+              "options": [
+                {
+                  "text": "App gói cả database và Redis bên trong cùng một image để khỏi phụ thuộc bên ngoài.",
+                  "correct": false,
+                  "explain": "Sai: DB vẫn là backing service gắn qua URL."
+                },
+                {
+                  "text": "App mang theo webserver library qua dependency declaration và tự bind port.",
+                  "correct": true,
+                  "explain": "Đúng: không dựa vào webserver inject lúc runtime."
+                },
+                {
+                  "text": "App không có dependency nào.",
+                  "correct": false,
+                  "explain": "Sai: webserver library chính là một dependency được khai báo."
+                }
+              ]
+            },
+            {
+              "prompt": "Đoạn code nào đúng tinh thần port binding cho một Node service?",
+              "options": [
+                {
+                  "text": "Không gọi `listen`; export `handler` để webserver cài sẵn trên server nạp lúc runtime.",
+                  "correct": false,
+                  "explain": "Sai: app phụ thuộc webserver được inject lúc runtime, không tự export HTTP qua port."
+                },
+                {
+                  "text": "`app.listen(Number(process.env.PORT || 5000))`",
+                  "correct": true,
+                  "explain": "Đúng: app tự export HTTP qua port do môi trường cấp."
+                },
+                {
+                  "text": "Đặt file JS vào thư mục `htdocs` cho webserver tự nạp.",
+                  "correct": false,
+                  "explain": "Sai: đó là mô hình webserver container."
+                }
+              ]
+            },
+            {
+              "prompt": "Review kiến trúc: LB bật cookie affinity; web process lưu session trong RAM; ảnh upload ghi vào `/var/data` của VM; Redis đã có sẵn cho cache. Đề xuất nào giải quyết **đủ** các điểm gãy khi scale và restart?",
+              "options": [
+                {
+                  "text": "Tăng RAM của VM và giữ cookie affinity để người dùng luôn về đúng process.",
+                  "correct": false,
+                  "explain": "Sai: không giải quyết restart, vẫn phụ thuộc sticky session và disk cục bộ."
+                },
+                {
+                  "text": "Chuyển ảnh lên S3 qua config, giữ session trong RAM và giữ cookie affinity.",
+                  "correct": false,
+                  "explain": "Sai: còn sticky session, session mất khi process restart."
+                },
+                {
+                  "text": "Session sang Redis có TTL, ảnh sang S3 qua config, tắt affinity để LB chia đều.",
+                  "correct": true,
+                  "explain": "Đúng: mọi state bền vững về backing service, process thành stateless."
+                }
+              ]
+            },
+            {
+              "prompt": "Vai trò của routing layer trong port binding?",
+              "options": [
+                {
+                  "text": "Inject webserver vào môi trường lúc runtime để app có thể nhận HTTP.",
+                  "correct": false,
+                  "explain": "Sai: đó là webserver container, điều twelve-factor tránh."
+                },
+                {
+                  "text": "Lưu session để các process dùng chung.",
+                  "correct": false,
+                  "explain": "Sai: đó là việc của backing service như Redis."
+                },
+                {
+                  "text": "Đưa request từ hostname công khai tới process.",
+                  "correct": true,
+                  "explain": "Đúng: định nghĩa routing layer trong sách."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

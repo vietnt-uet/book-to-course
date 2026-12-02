@@ -1,0 +1,57 @@
+{
+ "title": "Fixture course",
+ "learner": "Viet",
+ "big_ideas": [
+  "**Config** tách khỏi code"
+ ],
+ "modules": [
+  {
+   "id": "m01",
+   "title": "Mọi loại khối",
+   "tier": 0,
+   "minutes": 60,
+   "concepts": [
+    "config"
+   ],
+   "objectives": [
+    {
+     "text": "x",
+     "bloom": "apply"
+    }
+   ],
+   "activities": [
+    "a",
+    "b",
+    "c"
+   ],
+   "mastery_check": "x",
+   "mission": "x"
+  },
+  {
+   "id": "m02",
+   "title": "Tầng bị khóa",
+   "tier": 1,
+   "minutes": 60,
+   "concepts": [
+    "deploy"
+   ],
+   "objectives": [
+    {
+     "text": "x",
+     "bloom": "apply"
+    }
+   ],
+   "activities": [
+    "a",
+    "b",
+    "c"
+   ],
+   "mastery_check": "x",
+   "mission": "x"
+  }
+ ],
+ "capstone": {
+  "title": "Capstone",
+  "description": "Làm **dự án**."
+ }
+}

@@ -1,0 +1,822 @@
+{
+ "module": "m02",
+ "title": "Config tách khỏi code và backing service là attached resource (Factor III–IV)",
+ "objectives": [
+  "Phân loại một danh sách giá trị thành config (khác nhau giữa các deploy) hoặc không phải config (internal app config như routes).",
+  "Tách mọi credential và resource handle hardcoded ra environment variable trong một service nhỏ, dùng file `.env` không commit cho dev.",
+  "Thay một backing service (Postgres local → Postgres managed, SMTP → API email) chỉ bằng đổi config, không sửa code.",
+  "So sánh env var độc lập theo từng deploy với cách gom config thành các \"environment\" đặt tên (dev/staging/prod) và chỉ ra vì sao cách sau không scale."
+ ],
+ "sections": [
+  {
+   "title": "Config là gì? Phép thử open-source",
+   "minutes": 25,
+   "blocks": [
+    {
+     "type": "hook",
+     "question": "Nếu sáng mai repo của bạn bị public lên GitHub, có credential nào bị lộ không?",
+     "text": "Đây là **litmus test** của Factor III. Ở m01 bạn đã có *một codebase, nhiều deploy*. Câu hỏi tiếp theo: điều gì khiến các deploy đó khác nhau, và nó nên nằm ở đâu?",
+     "source": {
+      "chapter": "04",
+      "excerpt": "A litmus test for whether an app has all config correctly factored out of the code is whether the codebase could be made open source at any moment, without compromising any credentials."
+     }
+    },
+    {
+     "type": "text",
+     "title": "Định nghĩa config",
+     "text": "**Config** là mọi thứ *có khả năng thay đổi giữa các deploy* (staging, production, local của dev):\n\n- **Resource handle** tới database, Memcached và các backing service khác.\n- **Credential** tới dịch vụ ngoài như Amazon S3, Twitter.\n- Giá trị riêng mỗi deploy, ví dụ **canonical hostname**.\n\nKhông phải config: **internal application config** như `config/routes.rb` của Rails hay cách nối module trong Spring — chúng không đổi giữa các deploy nên để trong code.",
+     "source": {
+      "chapter": "04",
+      "excerpt": "This type of config does not vary between deploys, and so is best done in the code."
+     }
+    },
+    {
+     "type": "visual-explainer",
+     "title": "Một codebase + 3 bộ config = 3 deploy",
+     "steps": [
+      {
+       "title": "1. Một codebase",
+       "text": "`order-service` có một repo duy nhất. Code đọc config qua env var, không biết mình đang chạy ở đâu.",
+       "code": "const dbUrl = process.env.DATABASE_URL;\nconst host = process.env.CANONICAL_HOST;"
+      },
+      {
+       "title": "2. Deploy local",
+       "text": "Laptop của dev: Postgres trong Docker, host `localhost`.",
+       "code": "DATABASE_URL=postgres://dev:dev@localhost:5432/orders\nCANONICAL_HOST=localhost:3000"
+      },
+      {
+       "title": "3. Deploy staging",
+       "text": "Chỉ đổi giá trị env var, **không đổi một dòng code**.",
+       "code": "DATABASE_URL=postgres://app:***@db.staging.internal:5432/orders\nCANONICAL_HOST=staging.shop.example.com"
+      },
+      {
+       "title": "4. Deploy production",
+       "text": "Lại cùng codebase đó, bộ env var thứ ba. Credential thật chỉ tồn tại trong môi trường chạy, không trong repo.",
+       "mermaid": "flowchart LR\n  C[\"Codebase order-service\"] --> L[\"Local + env local\"]\n  C --> S[\"Staging + env staging\"]\n  C --> P[\"Production + env prod\"]"
+      }
+     ],
+     "generated_example": true
+    },
+    {
+     "type": "sort-match",
+     "mode": "sort",
+     "title": "Config hay không phải config?",
+     "concepts": [
+      "config"
+     ],
+     "instruction": "Tiêu chí duy nhất: giá trị này có khác nhau giữa các deploy không?",
+     "categories": [
+      "Config (đặt trong env)",
+      "Không phải config (để trong code)"
+     ],
+     "items": [
+      {
+       "text": "`DATABASE_URL`",
+       "answer": "Config (đặt trong env)"
+      },
+      {
+       "text": "Stripe API key",
+       "answer": "Config (đặt trong env)"
+      },
+      {
+       "text": "Canonical hostname `shop.example.com`",
+       "answer": "Config (đặt trong env)"
+      },
+      {
+       "text": "Route table: `GET /orders` → `OrderController.list`",
+       "answer": "Không phải config (để trong code)"
+      },
+      {
+       "text": "Cách inject `OrderRepository` vào `OrderService`",
+       "answer": "Không phải config (để trong code)"
+      },
+      {
+       "text": "Bật tính năng thanh toán mới chỉ ở staging",
+       "answer": "Config (đặt trong env)"
+      },
+      {
+       "text": "Timezone hiển thị cố định `Asia/Ho_Chi_Minh` cho mọi deploy theo yêu cầu nghiệp vụ",
+       "answer": "Không phải config (để trong code)"
+      }
+     ],
+     "generated_example": true
+    },
+    {
+     "type": "quiz",
+     "title": "Ranh giới của config",
+     "concepts": [
+      "config",
+      "config-code-separation"
+     ],
+     "questions": [
+      {
+       "prompt": "`config/routes.rb` nằm trong thư mục `config/`. Theo Factor III có nên chuyển nó sang env var?",
+       "options": [
+        {
+         "text": "Có, mọi thứ trong thư mục `config/` đều là config và nên vào env",
+         "correct": false,
+         "explain": "Sai: sách nói rõ internal application config như routes không nằm trong định nghĩa config."
+        },
+        {
+         "text": "Không, routes không đổi giữa các deploy nên để trong code",
+         "correct": true,
+         "explain": "Đúng: tiêu chí là có thay đổi giữa các deploy hay không, không phải tên thư mục."
+        }
+       ]
+      },
+      {
+       "prompt": "Code có `const S3_SECRET = \"wJalrX...\"`. Vì sao đây là vi phạm?",
+       "options": [
+        {
+         "text": "Vì secret phải được mã hóa trong code, không để dạng plaintext",
+         "correct": false,
+         "explain": "Sai: secret mã hóa nằm trong code vẫn là config nằm trong code (khóa giải mã lại để đâu?). Sách yêu cầu tách config khỏi code."
+        },
+        {
+         "text": "Vì credential khác nhau giữa các deploy, còn code thì không",
+         "correct": true,
+         "explain": "Đúng: strict separation of config from code — lưu config dạng hằng số trong code là vi phạm sách nêu trực tiếp."
+        },
+        {
+         "text": "Vì hằng số chỉ được đặt trong một file `constants.js` riêng",
+         "correct": false,
+         "explain": "Sai: chuyển hằng số sang file khác trong repo vẫn là config nằm trong code."
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Lưu config trong environment variable",
+   "minutes": 25,
+   "blocks": [
+    {
+     "type": "text",
+     "title": "Ba cách lưu config",
+     "text": "1. **Hằng số trong code** → vi phạm Twelve-Factor.\n2. **Config file không commit** (như `config/database.yml`) → tiến bộ lớn, nhưng: dễ lỡ commit; file nằm rải rác, nhiều định dạng; thường gắn với một ngôn ngữ/framework.\n3. **Environment variable** → cách của Twelve-Factor: đổi giữa các deploy mà không sửa code, ít khả năng lỡ commit, là chuẩn không phụ thuộc ngôn ngữ và OS.",
+     "source": {
+      "chapter": "04",
+      "excerpt": "Env vars are easy to change between deploys without changing any code; unlike config files, there is little chance of them being checked into the code repo accidentally"
+     }
+    },
+    {
+     "type": "diagram",
+     "title": "Config đi vào process như thế nào",
+     "mermaid": "flowchart LR\n  subgraph Dev[\"Laptop dev\"]\n    E[\".env (gitignored)\"] --> L[\"loader dotenv\"]\n  end\n  subgraph Prod[\"Production\"]\n    K[\"Secret manager / platform\"] --> V[\"env của process\"]\n  end\n  L --> P1[\"process.env\"]\n  V --> P2[\"process.env\"]\n  P1 --> APP[\"config.js - cùng code\"]\n  P2 --> APP",
+     "caption": "Dev dùng file `.env` không commit chỉ để nạp env var; production lấy env từ nền tảng. Code chỉ đọc `process.env`.",
+     "generated_example": true
+    },
+    {
+     "type": "code-lab",
+     "title": "Lab: tách hardcode ra module config",
+     "language": "javascript",
+     "concepts": [
+      "config-code-separation",
+      "environment-variable"
+     ],
+     "task": "Thay các hằng số bằng `process.env`. Viết hàm `required(name)`: nếu thiếu biến thì đẩy tên vào mảng `missing`. Sau khi đọc `DATABASE_URL`, `S3_BUCKET`, `S3_SECRET_ACCESS_KEY`: nếu `missing` rỗng thì in `Config OK`, ngược lại in `Thiếu env: <tên, ngăn bởi dấu phẩy>` và dừng (không đọc tiếp). Chỉ khi đủ config mới in `db host: <hostname>` (dùng `new URL(...)`) và `bucket: <tên>`. Không bao giờ in secret.",
+     "code": "// config.js — đang hardcode!\nconst DATABASE_URL = \"postgres://shop:Pr0dPass@10.0.0.12:5432/shop\";\nconst S3_BUCKET = \"shop-prod-assets\";\nconst S3_SECRET_ACCESS_KEY = \"wJalrXUtnFEMI/K7MDENG\";\n\nconsole.log(\"db host: \" + new URL(DATABASE_URL).hostname);\nconsole.log(\"bucket: \" + S3_BUCKET);",
+     "env": {
+      "DATABASE_URL": "postgres://shop:s3cret@db.staging.internal:5432/shop",
+      "S3_BUCKET": "shop-staging-assets",
+      "S3_SECRET_ACCESS_KEY": "fake-staging-secret"
+     },
+     "expected_output": "Config OK\ndb host: db.staging.internal\nbucket: shop-staging-assets",
+     "hint": "`const missing = []; function required(n) { const v = process.env[n]; if (!v) missing.push(n); return v; }`",
+     "solution": "const missing = [];\nfunction required(name) {\n  const v = process.env[name];\n  if (!v) missing.push(name);\n  return v;\n}\n\nconst config = {\n  databaseUrl: required(\"DATABASE_URL\"),\n  s3Bucket: required(\"S3_BUCKET\"),\n  s3Secret: required(\"S3_SECRET_ACCESS_KEY\")\n};\n\nif (missing.length > 0) {\n  // fail fast: service thật sẽ thoát với exit code khác 0 ở đây\n  console.log(\"Thiếu env: \" + missing.join(\",\"));\n} else {\n  console.log(\"Config OK\");\n  console.log(\"db host: \" + new URL(config.databaseUrl).hostname);\n  console.log(\"bucket: \" + config.s3Bucket);\n}",
+     "generated_example": true
+    },
+    {
+     "type": "code-lab",
+     "title": "Lab máy thật: `.env` cho dev, không commit",
+     "language": "shell",
+     "concepts": [
+      "environment-variable",
+      "config-code-separation"
+     ],
+     "task": "Trong một service Python/Node của team: tạo `.env` cho dev, thêm vào `.gitignore`, tạo `.env.example` (chỉ tên biến, không giá trị thật) để commit. Kiểm tra `git status` không hiện `.env`.",
+     "code": "# .env (KHÔNG commit)\nDATABASE_URL=postgres://dev:dev@localhost:5432/shop\nS3_BUCKET=shop-dev-assets\nS3_SECRET_ACCESS_KEY=dev-only-secret\n\n# .env.example (commit)\nDATABASE_URL=\nS3_BUCKET=\nS3_SECRET_ACCESS_KEY=",
+     "solution": "echo '.env' >> .gitignore\ngrep -oE '^[A-Za-z_][A-Za-z0-9_]*=' .env > .env.example\ngit add .gitignore .env.example\ngit status --short   # không được thấy .env\nset -a && . ./.env && set +a && node -e 'console.log(new URL(process.env.DATABASE_URL).hostname)'",
+     "hint": "`set -a` khiến mọi biến được `source` tự động export thành env var cho process con.",
+     "run_locally": "set -a && . ./.env && set +a && npm start",
+     "generated_example": true
+    },
+    {
+     "type": "self-assess",
+     "title": "Repo của bạn qua được phép thử open-source chưa?",
+     "statements": [
+      "Repo không chứa password, API key, token nào (kể cả trong lịch sử git gần đây).",
+      "Mọi resource handle (DB, Redis, SMTP, S3) được đọc từ env var.",
+      "Có `.env.example` liệt kê đủ biến cần thiết.",
+      "Service fail ngay khi khởi động nếu thiếu env var bắt buộc."
+     ],
+     "scale": [
+      "Chưa",
+      "Một phần",
+      "Hầu hết",
+      "Hoàn toàn"
+     ],
+     "interpretation": "Nếu mục đầu tiên là \"Chưa\": ưu tiên số 1 của mission tuần này là grep secret và rotate credential đã lộ."
+    }
+   ]
+  },
+  {
+   "title": "Đừng gom config theo tên environment",
+   "minutes": 20,
+   "blocks": [
+    {
+     "type": "text",
+     "title": "Config grouping không scale",
+     "text": "Nhiều app gom config thành nhóm đặt tên theo deploy — `development`, `test`, `production` như Rails. Khi có thêm deploy, phải thêm tên: `staging`, `qa`, rồi dev tự thêm `joes-staging`… Kết quả là **bùng nổ tổ hợp** config, quản lý deploy trở nên rất mong manh.\n\nTwelve-Factor: mỗi env var là một **nút điều chỉnh độc lập** (granular, orthogonal), được quản lý riêng cho từng deploy, không bao giờ gom thành \"environment\". Mô hình này scale mượt khi app có thêm deploy.",
+     "source": {
+      "chapter": "04",
+      "excerpt": "In a twelve-factor app, env vars are granular controls, each fully orthogonal to other env vars."
+     }
+    },
+    {
+     "type": "story",
+     "title": "Năm file YAML và một sự cố",
+     "text": "Team của Lan bắt đầu với `config/development.yml` và `config/production.yml`. Rồi có `staging.yml`, `qa.yml`. Khi khách hàng muốn bản demo, có thêm `demo.yml` — copy từ `production.yml` rồi sửa vài dòng.\n\nMột hôm team đổi Redis sang cluster mới. Họ cập nhật `production.yml` và `staging.yml` nhưng quên `demo.yml`. Bản demo vẫn trỏ Redis cũ — đúng lúc buổi demo với khách.\n\nSau sự cố, Lan đổi sang env var: `REDIS_URL` được đặt riêng trên từng deploy. Thêm deploy mới chỉ là đặt bộ env var cho deploy đó — không cần file mới, không có \"environment\" nào để copy sai.",
+     "moral": "Mỗi env var độc lập, đặt theo từng deploy — không gom thành bộ mang tên môi trường.",
+     "generated_example": true
+    },
+    {
+     "type": "debug-challenge",
+     "title": "Tìm 4 vi phạm Factor III",
+     "language": "python",
+     "concepts": [
+      "config-code-separation",
+      "config-grouping",
+      "environment-variable"
+     ],
+     "instruction": "`settings.py` của một service Django. Tìm 4 dòng vi phạm Factor III (mỗi vi phạm chọn đúng dòng thực hiện nó, ví dụ dòng *mở* file theo tên environment).",
+     "code": "import os\nimport yaml\n\nENV = os.environ.get(\"APP_ENV\", \"development\")\nwith open(f\"config/{ENV}.yml\") as f:\n    settings = yaml.safe_load(f)\n\nDATABASE_URL = \"postgres://app:Pr0dPass@db-prod.internal:5432/shop\"\nSECRET_KEY = settings[\"secret_key\"]\nSTRIPE_KEY = \"sk_live_51HxExample\"\n\nif ENV == \"staging\":\n    SMTP_HOST = \"smtp.staging.internal\"\nelse:\n    SMTP_HOST = \"smtp.internal\"",
+     "bugs": [
+      {
+       "line": 5,
+       "explain": "Gom config thành file theo tên environment (`config/production.yml`, `config/staging.yml`…) — config grouping, không scale khi thêm deploy."
+      },
+      {
+       "line": 8,
+       "explain": "Resource handle kèm password hardcoded trong code. Đọc `os.environ[\"DATABASE_URL\"]`."
+      },
+      {
+       "line": 10,
+       "explain": "Credential dịch vụ ngoài (Stripe) là hằng số trong code — trượt phép thử open-source."
+      },
+      {
+       "line": 12,
+       "explain": "Rẽ nhánh theo tên environment. `SMTP_HOST` nên là một env var độc lập đặt riêng cho từng deploy."
+      }
+     ],
+     "generated_example": true
+    },
+    {
+     "type": "quiz",
+     "title": "Phân tích: env var độc lập vs environment đặt tên",
+     "concepts": [
+      "config-grouping",
+      "environment-variable"
+     ],
+     "questions": [
+      {
+       "prompt": "Team có 3 nhóm config (dev/staging/prod). Giờ cần thêm deploy `perf-test`, giống prod nhưng dùng DB riêng. Với config grouping, chuyện gì xảy ra?",
+       "options": [
+        {
+         "text": "Không sao, chỉ cần đổi một dòng trong code",
+         "correct": false,
+         "explain": "Sai: với grouping phải tạo thêm một nhóm mới — chính là vòng lặp bùng nổ tổ hợp sách mô tả."
+        },
+        {
+         "text": "Phải tạo thêm environment `perf-test`, copy gần hết prod; số nhóm cứ tăng theo số deploy",
+         "correct": true,
+         "explain": "Đúng: cách này không scale cleanly, deploy trở nên mong manh."
+        },
+        {
+         "text": "Dùng chung nhóm `production` là được",
+         "correct": false,
+         "explain": "Khi đó DB của perf-test sẽ trỏ vào DB production — rủi ro lớn."
+        }
+       ]
+      },
+      {
+       "prompt": "Với env var độc lập, thêm deploy `perf-test` cần gì?",
+       "options": [
+        {
+         "text": "Đặt bộ env var riêng cho deploy đó (ví dụ `DATABASE_URL`), không sửa code",
+         "correct": true,
+         "explain": "Đúng: mỗi env var là nút điều chỉnh trực giao, quản lý theo từng deploy."
+        },
+        {
+         "text": "Thêm `if ENV == 'perf-test'` vào code",
+         "correct": false,
+         "explain": "Sai: rẽ nhánh theo tên môi trường lại đưa grouping vào code."
+        },
+        {
+         "text": "Thêm `config/perf-test.yml` copy từ `production.yml` rồi sửa `DATABASE_URL` cho deploy mới",
+         "correct": false,
+         "explain": "Sai: đó vẫn là grouping — thêm một environment đặt tên mới, đúng vòng lặp bùng nổ tổ hợp sách mô tả."
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Factor IV: Backing service là attached resource",
+   "minutes": 25,
+   "blocks": [
+    {
+     "type": "text",
+     "title": "Backing service và attached resource",
+     "text": "**Backing service** là mọi service app dùng qua mạng khi chạy bình thường: datastore (MySQL, CouchDB), queue (RabbitMQ), SMTP (Postfix), cache (Memcached), và cả dịch vụ bên thứ ba (Postmark, S3, New Relic).\n\n**Code không phân biệt service local hay bên thứ ba.** Với app, tất cả đều là **attached resource**, truy cập qua URL hoặc locator/credential lưu trong config. Đổi MySQL local sang Amazon RDS, hay SMTP local sang Postmark: chỉ đổi **resource handle** trong config. Hai database dùng để sharding là hai resource riêng.",
+     "source": {
+      "chapter": "05",
+      "excerpt": "**The code for a twelve-factor app makes no distinction between local and third party services.**"
+     }
+    },
+    {
+     "type": "diagram",
+     "title": "Một deploy và các attached resource",
+     "mermaid": "flowchart LR\n  APP[\"Production deploy: order-service\"]\n  APP -->|\"DATABASE_URL\"| PG[(\"PostgreSQL\")]\n  APP -->|\"REDIS_URL\"| RD[(\"Redis\")]\n  APP -->|\"SMTP_URL\"| SM[\"SMTP / Postmark\"]\n  APP -->|\"S3_BUCKET + key\"| S3[\"Amazon S3\"]\n  APP -->|\"PAYMENT_API_KEY\"| API[\"API thanh toán bên thứ ba\"]",
+     "caption": "Mỗi mũi tên là một resource handle trong config: gắn, tháo, thay mà không sửa code.",
+     "generated_example": true
+    },
+    {
+     "type": "code-lab",
+     "title": "Lab: kết nối Redis qua REDIS_URL",
+     "language": "javascript",
+     "concepts": [
+      "attached-resource",
+      "environment-variable",
+      "backing-service"
+     ],
+     "task": "Viết lại đoạn kết nối Redis để đọc từ `process.env.REDIS_URL` thay vì hardcode. Parse bằng `new URL(...)`: `host`, `port` (mặc định 6379), `password`, và `tls` = `true` khi scheme là `rediss:`. In đúng một dòng: `connect redis <host>:<port> tls=<true|false>`. Chạy lại với Redis local hay ElastiCache chỉ cần đổi env — không sửa code.",
+     "code": "// Hardcoded: đổi Redis là phải sửa code và deploy lại\nconst redisConfig = { host: \"10.0.0.5\", port: 6379, password: \"s3cret\" };\n\nconsole.log(`connect redis ${redisConfig.host}:${redisConfig.port}`);",
+     "env": {
+      "REDIS_URL": "rediss://:fake-pass@cache-prod.abc123.cache.amazonaws.com:6380"
+     },
+     "expected_output": "connect redis cache-prod.abc123.cache.amazonaws.com:6380 tls=true",
+     "hint": "`const u = new URL(process.env.REDIS_URL)`; dùng `u.hostname`, `u.port`, `u.password`, `u.protocol`.",
+     "solution": "const u = new URL(process.env.REDIS_URL);\nconst redisConfig = {\n  host: u.hostname,\n  port: Number(u.port || 6379),\n  password: decodeURIComponent(u.password),\n  tls: u.protocol === \"rediss:\"\n};\n\nconsole.log(`connect redis ${redisConfig.host}:${redisConfig.port} tls=${redisConfig.tls}`);",
+     "generated_example": true
+    },
+    {
+     "type": "scenario",
+     "title": "2h sáng: DB production hỏng phần cứng",
+     "concepts": [
+      "attached-resource",
+      "backing-service",
+      "config"
+     ],
+     "intro": "Pager kêu lúc 2h sáng: Postgres production của `order-service` lỗi disk, query timeout liên tục. Bạn là người on-call. Bản backup gần nhất là 1h trước.",
+     "start": "start",
+     "nodes": {
+      "start": {
+       "text": "Bước đầu tiên của bạn?",
+       "choices": [
+        {
+         "text": "Dựng DB server mới, restore từ backup",
+         "next": "restored",
+         "feedback": "Đúng như ví dụ trong sách: spin up DB mới từ backup gần nhất."
+        },
+        {
+         "text": "SSH vào server DB cũ, cố sửa disk tại chỗ",
+         "next": "fixinplace",
+         "feedback": "Có thể mất hàng giờ, phần cứng hỏng không chắc cứu được."
+        }
+       ]
+      },
+      "fixinplace": {
+       "text": "3h30, disk vẫn lỗi. Khách hàng bắt đầu phàn nàn. Bạn đổi hướng?",
+       "choices": [
+        {
+         "text": "Dựng DB mới từ backup",
+         "next": "restored",
+         "feedback": "Muộn hơn, nhưng đi đúng hướng."
+        },
+        {
+         "text": "Tiếp tục cố sửa",
+         "next": "bad",
+         "feedback": "Downtime tiếp tục kéo dài."
+        }
+       ]
+      },
+      "restored": {
+       "text": "DB mới `db-prod-2.internal` đã có dữ liệu. Làm sao để app dùng DB mới?",
+       "choices": [
+        {
+         "text": "Đổi `DATABASE_URL` của deploy production rồi restart process",
+         "next": "good",
+         "feedback": "Detach DB cũ, attach DB mới — chỉ đổi resource handle trong config, không đổi code."
+        },
+        {
+         "text": "Sửa IP hardcoded trong `db.js`, mở PR, chờ CI build và deploy",
+         "next": "ok",
+         "feedback": "Chạy được, nhưng code đang chứa config — mất thêm thời gian build/review giữa đêm."
+        }
+       ]
+      },
+      "good": {
+       "text": "2h40 hệ thống hoạt động lại. Sáng hôm sau bạn chỉ cần viết postmortem — không có commit khẩn cấp nào.",
+       "outcome": "good"
+      },
+      "ok": {
+       "text": "4h hệ thống lên lại. Postmortem ghi action item: chuyển resource handle ra env var.",
+       "outcome": "ok"
+      },
+      "bad": {
+       "text": "6h sáng vẫn down. Sự cố vượt SLA, team phải gửi thông báo bồi thường cho khách.",
+       "outcome": "bad"
+      }
+     },
+     "source": {
+      "chapter": "05",
+      "excerpt": "The current production database could be detached, and the new database attached -- all without any code changes."
+     },
+     "generated_example": true
+    },
+    {
+     "type": "text",
+     "title": "Adapter không phải lý do dùng service khác nhau",
+     "text": "Thư viện thường có **adapter** cho nhiều loại backing service (ví dụ ActiveRecord cho MySQL, PostgreSQL, SQLite). Adapter giúp chuyển sang service mới đỡ đau. Nhưng sách (Factor X) cảnh báo: đừng vì adapter mà dùng SQLite ở local và PostgreSQL ở production. Khác biệt nhỏ giữa các service khiến code pass ở dev lại fail ở prod.\n\nAttached resource nghĩa là **đổi instance qua config**, còn **loại và version** service nên giống nhau ở mọi deploy.",
+     "source": {
+      "chapter": "11",
+      "excerpt": "But all deploys of the app (developer environments, staging, production) should be using the same type and version of each of the backing services."
+     }
+    },
+    {
+     "type": "quiz",
+     "title": "Gắn, tháo, thay resource",
+     "concepts": [
+      "backing-service",
+      "attached-resource",
+      "backing-service-adapter"
+     ],
+     "questions": [
+      {
+       "prompt": "Team chuyển gửi email từ Postfix nội bộ sang Postmark. Theo Factor IV, cần thay đổi gì?",
+       "options": [
+        {
+         "text": "Viết nhánh code riêng cho dịch vụ bên thứ ba",
+         "correct": false,
+         "explain": "Sai: code không phân biệt local và bên thứ ba."
+        },
+        {
+         "text": "Chỉ đổi resource handle (URL/credential SMTP) trong config",
+         "correct": true,
+         "explain": "Đúng: sách dùng đúng ví dụ SMTP local → Postmark (qua SMTP), không đổi code. Lưu ý: nếu đổi sang HTTP API của nhà cung cấp email thì giao thức khác, khi đó cần code/adapter — config chỉ đổi được instance cùng loại interface."
+        },
+        {
+         "text": "Thêm nhánh `if` gọi client Postmark riêng trong code",
+         "correct": false,
+         "explain": "Sai: code vẫn phân biệt local và bên thứ ba; chỉ resource handle nên đổi."
+        }
+       ]
+      },
+      {
+       "prompt": "App dùng 2 database MySQL để sharding. Theo sách có bao nhiêu resource?",
+       "options": [
+        {
+         "text": "1, vì cùng là MySQL",
+         "correct": false,
+         "explain": "Sai: mỗi backing service riêng biệt là một resource."
+        },
+        {
+         "text": "2",
+         "correct": true,
+         "explain": "Đúng: hai database dùng cho sharding là hai resource riêng."
+        }
+       ]
+      },
+      {
+       "prompt": "Dev đề xuất: \"Local dùng SQLite cho nhẹ, ORM có adapter rồi, prod dùng Postgres.\" Bạn trả lời?",
+       "options": [
+        {
+         "text": "Đồng ý, miễn là CI chạy test trên Postgres để bắt khác biệt trước khi lên production",
+         "correct": false,
+         "explain": "Chưa đủ: sách nói lỗi vẫn lọt qua dev/staging và tạo friction cho continuous deployment; mọi deploy, kể cả dev, nên cùng loại và version."
+        },
+        {
+         "text": "Không: mọi deploy dùng cùng loại, cùng version Postgres (local chạy bằng Docker)",
+         "correct": true,
+         "explain": "Đúng: adapter hữu ích để port, không phải để khác service giữa các môi trường."
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Tổng kết và cổng mastery",
+   "minutes": 25,
+   "blocks": [
+    {
+     "type": "recap",
+     "takeaways": [
+      "Phép thử open-source: repo public ngay lúc này mà không lộ credential nào.",
+      "Config = những gì khác nhau giữa deploy; routes và wiring module để trong code.",
+      "Lưu config trong env var; `.env` chỉ là công cụ dev, không commit.",
+      "Env var là nút điều chỉnh trực giao theo deploy — không gom thành dev/staging/prod.",
+      "Mọi backing service là attached resource gắn qua URL trong config; thay instance không sửa code."
+     ]
+    },
+    {
+     "type": "glossary",
+     "terms": [
+      {
+       "en": "Config",
+       "vi": "Cấu hình",
+       "definition": "Mọi thứ có khả năng thay đổi giữa các deploy: resource handle, credential, giá trị riêng mỗi deploy."
+      },
+      {
+       "en": "Internal application config",
+       "vi": "Cấu hình nội bộ của app",
+       "definition": "Routes, cách nối module — không đổi giữa deploy nên để trong code."
+      },
+      {
+       "en": "Environment variable (env var)",
+       "vi": "Biến môi trường",
+       "definition": "Nơi Twelve-Factor lưu config: đổi không cần sửa code, khó lỡ commit, không phụ thuộc ngôn ngữ/OS."
+      },
+      {
+       "en": "Config grouping",
+       "vi": "Gom config theo environment",
+       "definition": "Gom config thành nhóm đặt tên (development, staging, production) — không scale, gây bùng nổ tổ hợp."
+      },
+      {
+       "en": "Backing service",
+       "vi": "Dịch vụ hậu thuẫn",
+       "definition": "Service app dùng qua mạng khi chạy: DB, queue, SMTP, cache, API bên thứ ba."
+      },
+      {
+       "en": "Attached resource",
+       "vi": "Tài nguyên gắn kèm",
+       "definition": "Cách nhìn backing service như tài nguyên gắn lỏng với deploy, gắn/tháo/thay qua config."
+      },
+      {
+       "en": "Resource handle",
+       "vi": "Định danh tài nguyên",
+       "definition": "URL hoặc locator/credential trong config để app truy cập một resource."
+      }
+     ]
+    },
+    {
+     "type": "mission",
+     "title": "Mission tuần này: repo sẵn sàng open-source",
+     "goal": "Đưa một repo của team tiến gần phép thử open-source: không secret/URL hardcoded, có quy ước env var chung.",
+     "steps": [
+      "Chạy `git grep -nIiE 'password|secret|api[_-]?key|token|postgres://|redis://|amqp://'` trên một repo của team; lập danh sách kết quả.",
+      "Phân loại từng giá trị: config thật hay internal app config.",
+      "Chuyển ít nhất 3 giá trị sang env var, đọc qua một module config có kiểm tra biến bắt buộc; thêm `.env.example`, `.env` vào `.gitignore`.",
+      "Nếu có credential đã từng bị commit: rotate nó.",
+      "Họp 15 phút với team thống nhất quy ước tên env var (ví dụ `<SERVICE>_URL`, không có tiền tố môi trường như `PROD_`)."
+     ],
+     "days": 7,
+     "evidence": "Link PR đã merge + danh sách giá trị đã chuyển + quy ước đặt tên env var đã ghi vào README/wiki của team."
+    },
+    {
+     "type": "mastery-check",
+     "title": "Cổng m02 (đạt 80%)",
+     "pass_score": 0.8,
+     "concepts": [
+      "config",
+      "config-code-separation",
+      "environment-variable",
+      "config-grouping",
+      "backing-service",
+      "attached-resource",
+      "backing-service-adapter"
+     ],
+     "questions": [
+      {
+       "prompt": "Giá trị nào **không** phải config theo định nghĩa của Factor III?",
+       "options": [
+        {
+         "text": "Hostname chuẩn của deploy",
+         "correct": false,
+         "explain": "Đây là per-deploy value — là config."
+        },
+        {
+         "text": "Cách nối các module trong Spring",
+         "correct": true,
+         "explain": "Đúng: internal application config không đổi giữa deploy, để trong code."
+        },
+        {
+         "text": "Credential Amazon S3",
+         "correct": false,
+         "explain": "Credential dịch vụ ngoài là config."
+        },
+        {
+         "text": "URL của Memcached",
+         "correct": false,
+         "explain": "Resource handle tới backing service là config."
+        }
+       ]
+      },
+      {
+       "prompt": "Tiêu chí quyết định một giá trị là config?",
+       "options": [
+        {
+         "text": "Nó nằm trong thư mục `config/`",
+         "correct": false,
+         "explain": "Vị trí file không quyết định — `routes.rb` nằm trong `config/` nhưng không phải config."
+        },
+        {
+         "text": "Nó có khả năng thay đổi giữa các deploy",
+         "correct": true,
+         "explain": "Đúng."
+        },
+        {
+         "text": "Nó là chuỗi bí mật như password hay API key",
+         "correct": false,
+         "explain": "Secret là một phần, nhưng hostname hay URL không bí mật vẫn là config."
+        }
+       ]
+      },
+      {
+       "prompt": "Trong đoạn `settings.py` dưới đây, dòng nào vi phạm Factor III?",
+       "options": [
+        {
+         "text": "Dòng 2",
+         "correct": false,
+         "explain": "Đọc từ env var là đúng."
+        },
+        {
+         "text": "Dòng 3",
+         "correct": true,
+         "explain": "Đúng: Twitter API secret hardcoded trong code."
+        },
+        {
+         "text": "Dòng 4",
+         "correct": false,
+         "explain": "Routes là internal application config, để trong code là hợp lệ."
+        }
+       ],
+       "code": "import os\nDATABASE_URL = os.environ[\"DATABASE_URL\"]\nTWITTER_SECRET = \"AbCdEf123456\"\nROUTES = [(\"/orders\", \"orders.list\")]"
+      },
+      {
+       "prompt": "Config file không commit (như `config/database.yml`) có điểm yếu nào theo sách?",
+       "options": [
+        {
+         "text": "Dễ lỡ commit, rải rác nhiều định dạng, gắn với framework",
+         "correct": true,
+         "explain": "Đúng: sách gọi đây là tiến bộ lớn so với hằng số, nhưng vẫn có các điểm yếu này."
+        },
+        {
+         "text": "Không có điểm yếu đáng kể, miễn là file đã nằm trong `.gitignore`",
+         "correct": false,
+         "explain": "Sai: sách vẫn liệt kê điểm yếu — dễ lỡ commit, rải rác, gắn với ngôn ngữ/framework."
+        },
+        {
+         "text": "Chậm hơn env var vì phải đọc file từ disk mỗi lần app truy cập config",
+         "correct": false,
+         "explain": "Hiệu năng không phải lý do sách nêu."
+        }
+       ]
+      },
+      {
+       "prompt": "Cách viết lại kết nối Redis nào đúng Factor III–IV?",
+       "options": [
+        {
+         "text": "`createClient({ url: process.env.REDIS_URL })`",
+         "correct": true,
+         "explain": "Đúng: resource handle đọc từ env var; đổi Redis chỉ cần đổi config."
+        },
+        {
+         "text": "`createClient({ url: ENV === 'prod' ? 'redis://10.0.0.5' : 'redis://localhost' })`",
+         "correct": false,
+         "explain": "Sai: rẽ nhánh theo tên môi trường, URL vẫn hardcoded."
+        },
+        {
+         "text": "`createClient(require('./config/production.json').redis)`",
+         "correct": false,
+         "explain": "Sai: config file gom theo environment — grouping."
+        }
+       ]
+      },
+      {
+       "prompt": "Vì sao gom config theo environment đặt tên không scale?",
+       "options": [
+        {
+         "text": "Mỗi deploy mới đòi thêm một nhóm, config bùng nổ tổ hợp",
+         "correct": true,
+         "explain": "Đúng theo sách: staging, qa, joes-staging… khiến quản lý deploy rất mong manh."
+        },
+        {
+         "text": "Vì đọc nhiều file YAML lúc khởi động làm app khởi động chậm",
+         "correct": false,
+         "explain": "Sai: lý do sách nêu là quản lý, không phải tốc độ hay định dạng."
+        },
+        {
+         "text": "Vì Rails chỉ cho phép tối đa ba environment",
+         "correct": false,
+         "explain": "Sai: Rails cho thêm environment tùy ý — chính điều đó dẫn tới bùng nổ."
+        }
+       ]
+      },
+      {
+       "prompt": "Deploy staging cần bật cờ `NEW_CHECKOUT` nhưng giữ mọi thứ khác như cũ. Với env var trực giao, làm thế nào?",
+       "options": [
+        {
+         "text": "Chỉ đặt `NEW_CHECKOUT=true` cho deploy staging",
+         "correct": true,
+         "explain": "Đúng: mỗi env var độc lập, đổi một biến không kéo theo cả bộ."
+        },
+        {
+         "text": "Tạo environment mới `staging-new-checkout`",
+         "correct": false,
+         "explain": "Đó chính là grouping dẫn đến bùng nổ tổ hợp."
+        },
+        {
+         "text": "Thêm `if ENV == 'staging'` vào code",
+         "correct": false,
+         "explain": "Rẽ nhánh theo tên môi trường trong code."
+        }
+       ]
+      },
+      {
+       "prompt": "Chuyển DB từ Postgres tự quản sang Postgres managed (RDS). Cần đổi gì?",
+       "options": [
+        {
+         "text": "Viết thêm module riêng cho dịch vụ bên thứ ba",
+         "correct": false,
+         "explain": "Sai: code không phân biệt local hay bên thứ ba."
+        },
+        {
+         "text": "Chỉ đổi `DATABASE_URL` của deploy rồi restart",
+         "correct": true,
+         "explain": "Đúng: chỉ đổi resource handle trong config."
+        },
+        {
+         "text": "Tạo repo mới cho bản dùng RDS",
+         "correct": false,
+         "explain": "Vi phạm Factor I."
+        }
+       ]
+      },
+      {
+       "prompt": "DB production hỏng phần cứng. Theo tinh thần attached resource, cách khôi phục đúng nhất?",
+       "options": [
+        {
+         "text": "Dựng DB mới từ backup, detach DB cũ, attach DB mới bằng cách đổi config",
+         "correct": true,
+         "explain": "Đúng: ví dụ trực tiếp của sách — không đổi code."
+        },
+        {
+         "text": "Sửa IP trong code rồi deploy khẩn cấp",
+         "correct": false,
+         "explain": "Đổi được nhưng chứng tỏ config đang nằm trong code."
+        },
+        {
+         "text": "Chờ DB cũ được sửa xong",
+         "correct": false,
+         "explain": "Không tận dụng khả năng gắn/tháo resource."
+        }
+       ]
+      },
+      {
+       "prompt": "\"ORM có adapter nên local dùng SQLite, prod dùng Postgres là ổn.\" Đánh giá?",
+       "options": [
+        {
+         "text": "Ổn, vì attached resource nghĩa là thay service nào cũng được chỉ bằng đổi config",
+         "correct": false,
+         "explain": "Sai: attached resource là thay *instance* qua config; sách khuyên cùng loại và version service ở mọi deploy."
+        },
+        {
+         "text": "Không ổn: khác biệt nhỏ giữa service gây lỗi chỉ lộ ra ở prod",
+         "correct": true,
+         "explain": "Đúng: adapter hữu ích để port, nhưng sách khuyên cùng loại và version service ở mọi deploy."
+        }
+       ]
+      },
+      {
+       "prompt": "Kiểm tra cuối cùng cho một repo: dấu hiệu nào cho thấy config đã được tách đúng?",
+       "options": [
+        {
+         "text": "Repo có thể public ngay mà không lộ credential nào",
+         "correct": true,
+         "explain": "Đúng: litmus test của Factor III."
+        },
+        {
+         "text": "Có file `config/production.yml` được commit",
+         "correct": false,
+         "explain": "Ngược lại — đây là grouping và có thể chứa credential."
+        },
+        {
+         "text": "Mọi biến đều có giá trị mặc định là credential production",
+         "correct": false,
+         "explain": "Giá trị mặc định hardcoded là credential trong code."
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

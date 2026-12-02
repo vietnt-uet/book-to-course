@@ -1,0 +1,939 @@
+{
+ "module": "m01",
+ "title": "Nền móng: Twelve-Factor, một Codebase và dependency tường minh (Factor I–II)",
+ "objectives": [
+  "Giải thích mục tiêu của Twelve-Factor (portability, clean contract với hệ điều hành, sẵn sàng continuous deployment) bằng một ví dụ từ service của team.",
+  "Phân biệt codebase, app và deploy; nhận diện vi phạm \"một codebase – nhiều app\" hoặc \"một app – nhiều repo\".",
+  "Khai báo toàn bộ dependency của một service nhỏ trong manifest (package.json/requirements.txt + lockfile) và cô lập chúng bằng virtualenv/node_modules hoặc container.",
+  "Phát hiện implicit dependency (gói hệ thống, curl/ImageMagick) trong một Dockerfile hoặc script setup."
+ ],
+ "sections": [
+  {
+   "title": "Vì sao cần Twelve-Factor?",
+   "minutes": 20,
+   "blocks": [
+    {
+     "type": "hook",
+     "question": "\"Máy em chạy được mà!\" — dev mới vào team mất 2 ngày mới chạy được service. Lỗi nằm ở người, hay ở cách service được dựng?",
+     "text": "Hãy nhớ lần gần nhất team bạn onboard một người. Bao nhiêu bước nằm trong README, bao nhiêu bước nằm trong đầu ai đó? Module này trả lời câu hỏi đó bằng **Factor I (Codebase)** và **Factor II (Dependencies)**.",
+     "generated_example": true
+    },
+    {
+     "type": "text",
+     "title": "Twelve-Factor là gì?",
+     "text": "**Twelve-Factor** là phương pháp luận gồm 12 factor để xây app chạy dạng service (SaaS). Các tác giả trực tiếp làm hàng trăm app và quan sát hàng trăm nghìn app trên Heroku. Mục tiêu chính:\n\n- **Declarative setup**: dev mới setup nhanh, rẻ.\n- **Clean contract** với hệ điều hành → **portability** tối đa giữa các môi trường.\n- Deploy được trên cloud, giảm việc quản trị server.\n- **Minimize divergence** dev/prod → **continuous deployment**.\n- Scale up mà không phải đổi kiến trúc hay công cụ.",
+     "source": {
+      "chapter": "01",
+      "excerpt": "Have a **clean contract** with the underlying operating system, offering **maximum portability** between execution environments"
+     }
+    },
+    {
+     "type": "concept-map",
+     "title": "12 factor trên một trang (★ = học hôm nay)",
+     "nodes": [
+      {
+       "id": "tf",
+       "label": "Twelve-Factor App",
+       "detail": "12 factor, gom quanh 7 big idea. Mỗi module học 1–2 factor, theo thứ tự tiên quyết."
+      },
+      {
+       "id": "f1",
+       "label": "★ I. Codebase",
+       "detail": "Một codebase trong version control, nhiều deploy. Học hôm nay."
+      },
+      {
+       "id": "f2",
+       "label": "★ II. Dependencies",
+       "detail": "Khai báo tường minh và cô lập dependency. Học hôm nay."
+      },
+      {
+       "id": "bi1",
+       "label": "Portability / clean contract",
+       "detail": "App khai báo mọi thứ nó cần. Factor: II Dependencies, VII Port binding."
+      },
+      {
+       "id": "bi2",
+       "label": "Tách config khỏi code",
+       "detail": "Một codebase, nhiều deploy; khác biệt chỉ nằm trong env var. Factor: I Codebase, III Config."
+      },
+      {
+       "id": "bi3",
+       "label": "Attached resources",
+       "detail": "Backing service gắn/tháo qua config. Factor: IV Backing services."
+      },
+      {
+       "id": "bi4",
+       "label": "Build / release / run",
+       "detail": "Release bất biến, rollback được. Factor: V."
+      },
+      {
+       "id": "bi5",
+       "label": "Stateless, disposable processes",
+       "detail": "Factor: VI Processes, VIII Concurrency, IX Disposability."
+      },
+      {
+       "id": "bi6",
+       "label": "Dev/prod parity",
+       "detail": "Thu hẹp khoảng cách thời gian, con người, công cụ. Factor: X."
+      },
+      {
+       "id": "bi7",
+       "label": "Execution environment lo vận hành",
+       "detail": "Process manager, router, log router. Factor: XI Logs, XII Admin processes."
+      }
+     ],
+     "edges": [
+      {
+       "from": "tf",
+       "to": "bi1"
+      },
+      {
+       "from": "tf",
+       "to": "bi2"
+      },
+      {
+       "from": "tf",
+       "to": "bi3"
+      },
+      {
+       "from": "tf",
+       "to": "bi4"
+      },
+      {
+       "from": "tf",
+       "to": "bi5"
+      },
+      {
+       "from": "tf",
+       "to": "bi6"
+      },
+      {
+       "from": "tf",
+       "to": "bi7"
+      },
+      {
+       "from": "bi2",
+       "to": "f1",
+       "label": "nền móng"
+      },
+      {
+       "from": "bi1",
+       "to": "f2",
+       "label": "hiện thực"
+      }
+     ]
+    },
+    {
+     "type": "quiz",
+     "title": "Mục tiêu của Twelve-Factor",
+     "concepts": [
+      "twelve-factor-methodology",
+      "portability"
+     ],
+     "questions": [
+      {
+       "prompt": "Service của team chỉ chạy được trên đúng một VM vì phụ thuộc vào thứ đã cài tay trên VM đó. Mục tiêu nào của Twelve-Factor đang bị vi phạm rõ nhất?",
+       "options": [
+        {
+         "text": "Portability nhờ clean contract với hệ điều hành",
+         "correct": true,
+         "explain": "Đúng: app phải khai báo rõ mọi thứ nó cần thay vì ngầm dựa vào hệ thống, để chạy được ở môi trường khác."
+        },
+        {
+         "text": "Scale up mà không phải đổi kiến trúc hay công cụ",
+         "correct": false,
+         "explain": "Chưa trúng: scale bị ảnh hưởng gián tiếp, nhưng vấn đề gốc là app ngầm dựa vào thứ có sẵn trên VM."
+        },
+        {
+         "text": "Áp dụng được cho app viết bằng bất kỳ ngôn ngữ nào",
+         "correct": false,
+         "explain": "Chưa trúng: đây là phạm vi áp dụng của phương pháp, không phải điều bị vi phạm khi app chỉ chạy được trên một VM."
+        }
+       ]
+      },
+      {
+       "prompt": "Vì sao Twelve-Factor nhấn mạnh setup bằng định dạng **declarative**?",
+       "options": [
+        {
+         "text": "Để file setup ngắn gọn, dễ đọc hơn script tuần tự",
+         "correct": false,
+         "explain": "Không phải: lợi ích sách nêu là về thời gian và chi phí khi có dev mới."
+        },
+        {
+         "text": "Để giảm thời gian, chi phí onboard dev mới",
+         "correct": true,
+         "explain": "Đúng: đây là mục tiêu đầu tiên trong danh sách của sách."
+        },
+        {
+         "text": "Để không cần version control",
+         "correct": false,
+         "explain": "Sai: Factor I yêu cầu app luôn được track trong version control."
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "reflect",
+     "prompts": [
+      "Service nào của team bạn khó onboard nhất? Ghi ra 2–3 bước setup chỉ \"người cũ\" mới biết.",
+      "Trong 5 mục tiêu của Twelve-Factor, mục tiêu nào team đang thiếu nhất?"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Factor I: Một codebase, nhiều deploy",
+   "minutes": 25,
+   "blocks": [
+    {
+     "type": "text",
+     "title": "Codebase, app, deploy",
+     "text": "- **Codebase**: một repo (VCS tập trung như Subversion) hoặc tập repo chung root commit (VCS phân tán như Git).\n- **Codebase ↔ app là 1–1.** Nhiều codebase thì đó là *distributed system*; mỗi thành phần là một app riêng.\n- Nhiều app dùng chung code là vi phạm → tách code chung thành **library**, đưa vào qua dependency manager.\n- **Deploy** là một instance đang chạy của app: production, staging, và bản local của mỗi dev.",
+     "source": {
+      "chapter": "02",
+      "excerpt": "There is always a one-to-one correlation between the codebase and the app"
+     }
+    },
+    {
+     "type": "diagram",
+     "title": "Một codebase → nhiều deploy",
+     "mermaid": "flowchart LR\n  R[\"Git repo: order-service\"] --> D1[\"Local - laptop Viet\"]\n  R --> D2[\"Local - laptop An\"]\n  R --> S[\"Staging\"]\n  R --> P[\"Production\"]\n  D1 -. \"commit chưa lên staging\" .-> S\n  S -. \"commit chưa lên prod\" .-> P",
+     "caption": "Cùng một codebase, mỗi deploy có thể đang chạy một version khác nhau."
+    },
+    {
+     "type": "story",
+     "title": "Ba repo cho một app",
+     "text": "Team của Minh có `order-api`. Khi có khách hàng lớn, họ **fork** thành `order-api-acme` để sửa vài chỗ riêng. Nửa năm sau, một bug bảo mật được vá ở repo gốc nhưng quên vá ở bản fork. Trong khi đó, `billing-worker` copy nguyên thư mục `utils/` từ `order-api` vào repo của mình.\n\nSoi theo Factor I: bản fork chung root commit nên theo định nghĩa vẫn là cùng codebase, nhưng code đã tách nhánh vĩnh viễn — thực chất là **hai app dùng chung code**, điều sách gọi là vi phạm. Khác biệt của khách hàng nên nằm ở config của một deploy riêng. Còn `utils/` copy qua lại cũng là **nhiều app dùng chung code** — nên tách thành library có version, khai báo như mọi dependency.",
+     "moral": "Một app = một codebase. Code dùng chung đi qua library, không đi qua copy hay fork.",
+     "generated_example": true
+    },
+    {
+     "type": "sort-match",
+     "mode": "sort",
+     "title": "Đúng hay vi phạm Factor I?",
+     "concepts": [
+      "codebase",
+      "deploy"
+     ],
+     "instruction": "Kéo mỗi tình huống vào cột phù hợp.",
+     "categories": [
+      "Đúng Factor I",
+      "Vi phạm Factor I"
+     ],
+     "items": [
+      {
+       "text": "Repo `payment-api` chạy ở local của 4 dev, 1 staging và 1 production",
+       "answer": "Đúng Factor I"
+      },
+      {
+       "text": "Fork `order-api` thành repo riêng cho từng khách hàng",
+       "answer": "Vi phạm Factor I"
+      },
+      {
+       "text": "`api` và `worker` cùng import thư mục `shared/` copy vào mỗi repo",
+       "answer": "Vi phạm Factor I"
+      },
+      {
+       "text": "Code chung tách thành package `@team/auth` có version, các app khai báo trong manifest",
+       "answer": "Đúng Factor I"
+      },
+      {
+       "text": "Frontend và backend ở 2 repo, được coi là 2 app của một distributed system",
+       "answer": "Đúng Factor I"
+      },
+      {
+       "text": "Staging đang chạy commit mới hơn production của cùng repo",
+       "answer": "Đúng Factor I"
+      }
+     ],
+     "generated_example": true
+    },
+    {
+     "type": "quiz",
+     "title": "Codebase hay distributed system?",
+     "concepts": [
+      "codebase",
+      "deploy"
+     ],
+     "questions": [
+      {
+       "prompt": "Hệ thống gồm `web` (repo A) và `notifier` (repo B), gọi nhau qua HTTP. Theo Factor I, đây là gì?",
+       "options": [
+        {
+         "text": "Một app vi phạm Factor I vì có hai repo",
+         "correct": false,
+         "explain": "Sai: sách nói nhiều codebase thì không phải một app mà là distributed system; mỗi thành phần vẫn có thể tuân thủ."
+        },
+        {
+         "text": "Một distributed system gồm hai app, mỗi app có thể tự tuân thủ Twelve-Factor",
+         "correct": true,
+         "explain": "Đúng: mỗi component trong distributed system là một app."
+        },
+        {
+         "text": "Phải gộp về một repo thì mới đúng",
+         "correct": false,
+         "explain": "Không cần: gộp lại chỉ đúng nếu chúng thật sự là một app."
+        }
+       ]
+      },
+      {
+       "prompt": "Staging đang chạy commit `a1b2`, production chạy `9f8e` (cũ hơn). Hai deploy này có còn là cùng một app?",
+       "options": [
+        {
+         "text": "Không, version khác nhau thì là hai app",
+         "correct": false,
+         "explain": "Sai: sách nói các deploy có thể chạy version khác nhau nhưng vẫn chung codebase."
+        },
+        {
+         "text": "Có, vì chúng chung một codebase",
+         "correct": true,
+         "explain": "Đúng: chung codebase là điều khiến chúng là các deploy của cùng một app."
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Factor II: Khai báo và cô lập dependency",
+   "minutes": 25,
+   "blocks": [
+    {
+     "type": "text",
+     "title": "Hai việc phải đi cùng nhau",
+     "text": "Twelve-Factor app **không bao giờ ngầm dựa** vào package cài system-wide (*site packages*). Nó làm hai việc:\n\n1. **Dependency declaration**: khai báo *đầy đủ và chính xác* mọi dependency trong một manifest.\n2. **Dependency isolation**: lúc chạy, dùng công cụ cô lập để không có dependency ngầm nào \"rò\" vào từ hệ thống.\n\nChỉ làm một trong hai là **chưa đủ**. Quy tắc áp dụng như nhau cho dev và production. Lợi ích: dev mới chỉ cần runtime + dependency manager, rồi chạy một *build command* xác định.",
+     "source": {
+      "chapter": "03",
+      "excerpt": "No matter what the toolchain, dependency declaration and isolation must always be used together -- only one or the other is not sufficient to satisfy twelve-factor."
+     }
+    },
+    {
+     "type": "visual-explainer",
+     "title": "Từ \"cài tay\" đến \"khai báo + cô lập\"",
+     "steps": [
+      {
+       "title": "1. Ngầm định",
+       "text": "Code `require('express')` chạy được chỉ vì laptop tình cờ có `express` trong `~/node_modules` (thư mục cha) hoặc trong `NODE_PATH`. Không file nào ghi lại điều đó. (Lưu ý: `npm install -g` *không* giúp `require` tìm thấy package.)",
+       "mermaid": "flowchart LR\n  A[\"App\"] -->|\"tìm thấy may mắn\"| G[\"node_modules ở thư mục cha / NODE_PATH\"]"
+      },
+      {
+       "title": "2. Khai báo (declaration)",
+       "text": "Ghi mọi dependency vào manifest, kèm **lockfile** để version chính xác. Ruby: `Gemfile`. Python: `requirements.txt` (pip). Node: `package.json` + `package-lock.json`.",
+       "code": "{\n  \"name\": \"order-service\",\n  \"dependencies\": {\n    \"express\": \"4.19.2\",\n    \"pg\": \"8.11.3\"\n  }\n}"
+      },
+      {
+       "title": "3. Cô lập (isolation)",
+       "text": "Lúc chạy chỉ cho app thấy dependency đã khai báo. Ruby: `bundle exec`. Python: Virtualenv. Node: `node_modules` cục bộ cài bằng `npm ci` — nhưng Node vẫn tìm ngược lên `node_modules` ở thư mục cha, nên container sạch mới là lớp cô lập chắc chắn.",
+       "mermaid": "flowchart LR\n  M[\"package.json + lockfile\"] -->|\"npm ci\"| N[\"node_modules cục bộ\"]\n  N --> A[\"App\"]\n  G[\"node_modules thư mục cha / NODE_PATH\"] -. \"chỉ bị chặn hẳn trong container sạch\" .-> A"
+      },
+      {
+       "title": "4. Build command xác định",
+       "text": "Dev mới: clone repo → có runtime + dependency manager → chạy **một** lệnh build (`bundle install`, `lein deps`, `npm ci`) là đủ.",
+       "code": "git clone git@github.com:team/order-service.git\ncd order-service\nnpm ci\nnpm start"
+      }
+     ],
+     "source": {
+      "chapter": "03",
+      "excerpt": "In Python there are two separate tools for these steps -- [Pip](http://www.pip-installer.org/en/latest/) is used for declaration and [Virtualenv](http://www.virtualenv.org/en/latest/) for isolation."
+     },
+     "generated_example": true
+    },
+    {
+     "type": "sort-match",
+     "mode": "match",
+     "title": "Công cụ nào làm việc gì?",
+     "concepts": [
+      "dependency-declaration",
+      "dependency-isolation"
+     ],
+     "instruction": "Nối công cụ với vai trò của nó.",
+     "items": [
+      {
+       "left": "Gemfile (Bundler)",
+       "right": "Declaration cho Ruby"
+      },
+      {
+       "left": "bundle exec",
+       "right": "Isolation cho Ruby"
+      },
+      {
+       "left": "Pip / requirements.txt",
+       "right": "Declaration cho Python"
+      },
+      {
+       "left": "Virtualenv",
+       "right": "Isolation cho Python"
+      },
+      {
+       "left": "Static linking",
+       "right": "Isolation cho C"
+      }
+     ],
+     "source": {
+      "chapter": "03",
+      "excerpt": "Even C has [Autoconf](http://www.gnu.org/s/autoconf/) for dependency declaration, and static linking can provide dependency isolation."
+     }
+    },
+    {
+     "type": "quiz",
+     "title": "Khai báo là đủ chưa?",
+     "concepts": [
+      "dependency-declaration",
+      "dependency-isolation"
+     ],
+     "questions": [
+      {
+       "prompt": "Team đã có `requirements.txt` đầy đủ nhưng chạy app bằng Python hệ thống, không dùng virtualenv/container. Đã đạt Factor II chưa?",
+       "options": [
+        {
+         "text": "Rồi, manifest đầy đủ là đủ",
+         "correct": false,
+         "explain": "Sai: đây là misconception sách nêu rõ — chỉ declaration là chưa đủ; package system-wide vẫn có thể rò vào."
+        },
+        {
+         "text": "Chưa, vẫn thiếu dependency isolation lúc chạy",
+         "correct": true,
+         "explain": "Đúng: declaration và isolation phải luôn đi cùng nhau."
+        },
+        {
+         "text": "Chưa, vì phải dùng Docker thì mới tính",
+         "correct": false,
+         "explain": "Chưa chính xác: Docker là một cách cô lập, nhưng virtualenv hay bundle exec cũng là isolation hợp lệ."
+        }
+       ]
+      },
+      {
+       "prompt": "Ngược lại: app luôn chạy trong virtualenv, nhưng dependency được cài tay bằng `pip install` theo trí nhớ, không có manifest. Đánh giá thế nào?",
+       "options": [
+        {
+         "text": "Đạt, vì virtualenv đã chặn package system-wide rò vào",
+         "correct": false,
+         "explain": "Sai: thiếu declaration thì dev mới không thể dựng lại môi trường bằng một build command xác định."
+        },
+        {
+         "text": "Chưa đạt, vì thiếu declaration",
+         "correct": true,
+         "explain": "Đúng: chỉ một trong hai là không đủ."
+        }
+       ]
+      },
+      {
+       "prompt": "Factor II áp dụng cho môi trường nào?",
+       "options": [
+        {
+         "text": "Chỉ production; dev được thoải mái",
+         "correct": false,
+         "explain": "Sai: sách nói đặc tả dependency áp dụng đồng nhất cho production và development."
+        },
+        {
+         "text": "Như nhau cho cả development và production",
+         "correct": true,
+         "explain": "Đúng."
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "code-lab",
+     "title": "Lab: soát manifest tìm dependency thiếu",
+     "language": "javascript",
+     "concepts": [
+      "dependency-declaration",
+      "implicit-dependency"
+     ],
+     "task": "`USED_MODULES` (env) là danh sách module mà code thực sự `require`. Hãy so với `manifest.dependencies`: in `MISSING <tên>` cho mỗi module chưa khai báo (theo thứ tự trong `USED_MODULES`), rồi in dòng tổng kết `FAIL: <n> dependency chưa khai báo`, hoặc `OK` nếu không thiếu gì.",
+     "code": "// package.json của service (dependency declaration)\nconst manifest = {\n  dependencies: { express: \"4.19.2\", pg: \"8.11.3\" }\n};\n\n// Module mà code thực sự dùng, lấy từ env\nconst used = [];\n\n// TODO: tìm module chưa khai báo và in kết quả\nconsole.log(\"OK\");",
+     "env": {
+      "USED_MODULES": "express,pg,dotenv,sharp"
+     },
+     "expected_output": "MISSING dotenv\nMISSING sharp\nFAIL: 2 dependency chưa khai báo",
+     "hint": "`process.env.USED_MODULES.split(\",\")` cho ra mảng; dùng `filter` với `!(m in manifest.dependencies)`.",
+     "solution": "const manifest = {\n  dependencies: { express: \"4.19.2\", pg: \"8.11.3\" }\n};\n\nconst used = process.env.USED_MODULES.split(\",\");\nconst missing = used.filter(m => !(m in manifest.dependencies));\nmissing.forEach(m => console.log(\"MISSING \" + m));\nconsole.log(missing.length === 0 ? \"OK\" : \"FAIL: \" + missing.length + \" dependency chưa khai báo\");",
+     "generated_example": true
+    },
+    {
+     "type": "code-lab",
+     "title": "Lab máy thật: chạy service trong container sạch",
+     "language": "dockerfile",
+     "concepts": [
+      "dependency-declaration",
+      "dependency-isolation"
+     ],
+     "task": "Với một service Node nhỏ của team: (1) chắc chắn có `package.json` + `package-lock.json` đã commit; (2) viết Dockerfile chỉ cài từ lockfile bằng `npm ci`; (3) build và chạy trong container sạch. Nếu app crash vì thiếu module/tool, đó chính là implicit dependency — khai báo nó rồi build lại.",
+     "code": "FROM node:20-slim\nWORKDIR /app\n# TODO: copy manifest + lockfile, cài dependency xác định\n# TODO: copy source\nCMD [\"node\", \"server.js\"]",
+     "solution": "FROM node:20-slim\nWORKDIR /app\nCOPY package.json package-lock.json ./\nRUN npm ci --omit=dev\nCOPY . .\nCMD [\"node\", \"server.js\"]",
+     "hint": "Copy manifest và lockfile trước source để tận dụng layer cache; `npm ci` fail nếu lockfile không khớp `package.json` — đó là điều bạn muốn.",
+     "run_locally": "docker build -t order-service:clean . && docker run --rm -p 3000:3000 order-service:clean",
+     "generated_example": true
+    }
+   ]
+  },
+  {
+   "title": "Săn implicit dependency",
+   "minutes": 25,
+   "blocks": [
+    {
+     "type": "text",
+     "title": "System tool cũng là dependency",
+     "text": "Twelve-Factor app cũng **không ngầm dựa vào system tool**, ví dụ shell out ra ImageMagick hay `curl`. Các tool này có thể có trên *hầu hết* máy, nhưng không có gì đảm bảo chúng có trên *mọi* máy app sẽ chạy trong tương lai, hay version ở đó còn tương thích.\n\nNếu app thật sự cần gọi một system tool, tool đó phải được **vendor** vào app. *Ngoài sách (diễn giải):* với container, cách tương đương phổ biến là cài tool tường minh trong Dockerfile, ghim version cụ thể.",
+     "source": {
+      "chapter": "03",
+      "excerpt": "If the app needs to shell out to a system tool, that tool should be vendored into the app."
+     }
+    },
+    {
+     "type": "debug-challenge",
+     "title": "Dockerfile chạy trên laptop, fail trên CI",
+     "language": "dockerfile",
+     "concepts": [
+      "implicit-dependency",
+      "dependency-declaration"
+     ],
+     "instruction": "Trên laptop, dev chạy các bước build trực tiếp trên máy (đã có sẵn curl và ImageMagick qua Homebrew) nên thấy ổn. CI build bằng Dockerfile này thì fail hoặc ra kết quả không ổn định. Tìm các dòng có vấn đề.",
+     "code": "FROM node:20-slim\nWORKDIR /app\nCOPY package.json ./\nRUN npm install\nCOPY . .\nRUN curl -sSL https://cdn.example.com/fonts.tar.gz | tar xz -C assets/\nRUN convert assets/logo.png -resize 128x128 assets/logo-128.png\nCMD [\"node\", \"server.js\"]",
+     "bugs": [
+      {
+       "line": 3,
+       "explain": "Chỉ copy `package.json`, bỏ quên `package-lock.json` → version không chính xác, mỗi lần build có thể khác nhau. Copy cả lockfile."
+      },
+      {
+       "line": 4,
+       "explain": "`npm install` có thể cập nhật version; dùng `npm ci` để cài đúng theo lockfile (declaration chính xác)."
+      },
+      {
+       "line": 6,
+       "explain": "`curl` là system tool không có trong image `node:20-slim` và không được khai báo. Cài tường minh (`apt-get install -y curl`) hoặc vendor file font vào repo."
+      },
+      {
+       "line": 7,
+       "explain": "`convert` thuộc ImageMagick — implicit dependency kinh điển trong sách. Cài tường minh trong image (hoặc dùng thư viện đã khai báo trong manifest)."
+      }
+     ],
+     "generated_example": true
+    },
+    {
+     "type": "code-lab",
+     "title": "Lab: quét script setup tìm system tool ngầm",
+     "language": "javascript",
+     "concepts": [
+      "implicit-dependency"
+     ],
+     "task": "Mảng `commands` là các lệnh mà script setup/app shell out ra. Tool đầu tiên của mỗi lệnh phải nằm trong danh sách `DECLARED_TOOLS` (env, ngăn bởi dấu phẩy). In `IMPLICIT <tool>` cho mỗi tool chưa khai báo (không lặp, theo thứ tự xuất hiện), rồi in `Tổng: <n>`.",
+     "code": "const commands = [\n  \"node scripts/migrate.js\",\n  \"convert in.png -resize 200 out.png\",\n  \"curl -s https://api.example.com/health\",\n  \"convert a.jpg a.webp\",\n  \"git rev-parse HEAD\"\n];\n\n// TODO: đọc DECLARED_TOOLS từ env và tìm tool ngầm\nconsole.log(\"Tổng: 0\");",
+     "env": {
+      "DECLARED_TOOLS": "node,git"
+     },
+     "expected_output": "IMPLICIT convert\nIMPLICIT curl\nTổng: 2",
+     "hint": "Lấy tool bằng `cmd.split(\" \")[0]`; dùng một `Set` để không in trùng.",
+     "solution": "const commands = [\n  \"node scripts/migrate.js\",\n  \"convert in.png -resize 200 out.png\",\n  \"curl -s https://api.example.com/health\",\n  \"convert a.jpg a.webp\",\n  \"git rev-parse HEAD\"\n];\n\nconst declared = new Set(process.env.DECLARED_TOOLS.split(\",\"));\nconst implicit = new Set();\nfor (const cmd of commands) {\n  const tool = cmd.split(\" \")[0];\n  if (!declared.has(tool)) implicit.add(tool);\n}\nimplicit.forEach(t => console.log(\"IMPLICIT \" + t));\nconsole.log(\"Tổng: \" + implicit.size);",
+     "generated_example": true
+    },
+    {
+     "type": "scenario",
+     "title": "Onboard dev mới trong 1 giờ",
+     "concepts": [
+      "implicit-dependency",
+      "dependency-declaration",
+      "dependency-isolation"
+     ],
+     "intro": "Thứ Hai, An vào team. README của `report-service` chỉ có một dòng: `npm install && npm start`. Là team lead, bạn muốn An chạy được service trước giờ trưa.",
+     "start": "start",
+     "nodes": {
+      "start": {
+       "text": "An báo: `Error: spawn convert ENOENT`. Bạn làm gì?",
+       "choices": [
+        {
+         "text": "Bảo An `brew install imagemagick` cho nhanh",
+         "next": "quickfix",
+         "feedback": "Chạy được hôm nay, nhưng dependency vẫn nằm trong đầu bạn, không nằm trong repo."
+        },
+        {
+         "text": "Ghi nhận đây là implicit dependency, ngồi cùng An đưa nó vào Dockerfile",
+         "next": "declare",
+         "feedback": "Đúng hướng: biến kiến thức ngầm thành khai báo tường minh."
+        }
+       ]
+      },
+      "quickfix": {
+       "text": "An chạy được. Tuần sau CI chuyển sang image `node:20-slim` và job tạo báo cáo PDF bắt đầu fail. Giờ sao?",
+       "choices": [
+        {
+         "text": "Cài thêm ImageMagick vào runner CI bằng tay",
+         "next": "bad",
+         "feedback": "Lại thêm một chỗ cài tay nữa; production vẫn có thể thiếu tool này."
+        },
+        {
+         "text": "Dừng lại, khai báo ImageMagick trong Dockerfile và dùng image đó cho dev, CI, prod",
+         "next": "ok",
+         "feedback": "Muộn một tuần, nhưng đã sửa đúng gốc."
+        }
+       ]
+      },
+      "declare": {
+       "text": "Dockerfile giờ cài ImageMagick tường minh. Nhưng `package-lock.json` đang bị `.gitignore`. Bạn xử lý thế nào?",
+       "choices": [
+        {
+         "text": "Commit lockfile và đổi README sang `npm ci`",
+         "next": "good",
+         "feedback": "Declaration giờ đầy đủ và chính xác; build command xác định."
+        },
+        {
+         "text": "Để vậy, `package.json` đã đủ",
+         "next": "ok",
+         "feedback": "Thiếu lockfile thì version có thể trôi giữa các máy — declaration chưa \"exactly\"."
+        }
+       ]
+      },
+      "good": {
+       "text": "Lần onboard sau chỉ mất 20 phút: clone → `docker build` → chạy. Không ai cần hỏi \"máy anh cài gì?\".",
+       "outcome": "good"
+      },
+      "ok": {
+       "text": "Service chạy ổn hơn, nhưng vẫn còn một lỗ hổng phải vá thêm. Ghi vào backlog của team.",
+       "outcome": "ok"
+      },
+      "bad": {
+       "text": "Ba tháng sau, server production mới thiếu ImageMagick, báo cáo khách hàng lỗi suốt một buổi sáng.",
+       "outcome": "bad"
+      }
+     },
+     "generated_example": true
+    },
+    {
+     "type": "self-assess",
+     "title": "Team bạn đang ở đâu với Factor I–II?",
+     "statements": [
+      "Mỗi app của team có đúng một repo; code dùng chung đi qua library có version.",
+      "Mọi service có manifest + lockfile được commit.",
+      "Dev mới chạy được service chỉ bằng README và một build command.",
+      "Không service nào shell out ra system tool chưa khai báo.",
+      "App chạy trong môi trường cô lập (virtualenv/node_modules/container) ở cả dev và prod."
+     ],
+     "scale": [
+      "Chưa",
+      "Một phần",
+      "Hầu hết",
+      "Hoàn toàn"
+     ],
+     "interpretation": "Mục nào \"Chưa\" hoặc \"Một phần\" chính là ứng viên cho mission tuần này. Ưu tiên mục làm dev mới mất thời gian nhất."
+    }
+   ]
+  },
+  {
+   "title": "Tổng kết và cổng mastery",
+   "minutes": 25,
+   "blocks": [
+    {
+     "type": "recap",
+     "takeaways": [
+      "1 repo ↔ 1 app; nhiều repo là distributed system; code chung → library.",
+      "Một codebase, nhiều deploy (local, staging, prod), có thể khác version.",
+      "Khai báo dependency đầy đủ, chính xác (manifest + lockfile).",
+      "Cô lập khi chạy (virtualenv, bundle exec, node_modules, container) — thiếu một trong hai là chưa đủ.",
+      "System tool (ImageMagick, curl) cũng là dependency: vendor hoặc khai báo tường minh."
+     ]
+    },
+    {
+     "type": "glossary",
+     "terms": [
+      {
+       "en": "Codebase",
+       "vi": "Kho mã nguồn",
+       "definition": "Một repo (hoặc tập repo chung root commit) chứa code của đúng một app."
+      },
+      {
+       "en": "Deploy",
+       "vi": "Bản triển khai",
+       "definition": "Một instance đang chạy của app: production, staging, bản local của dev."
+      },
+      {
+       "en": "Distributed system",
+       "vi": "Hệ phân tán",
+       "definition": "Hệ gồm nhiều codebase; mỗi thành phần là một app riêng."
+      },
+      {
+       "en": "Dependency declaration",
+       "vi": "Khai báo dependency",
+       "definition": "Liệt kê đầy đủ, chính xác mọi dependency trong manifest (Gemfile, requirements.txt, package.json + lockfile)."
+      },
+      {
+       "en": "Dependency isolation",
+       "vi": "Cô lập dependency",
+       "definition": "Dùng công cụ lúc chạy để không dependency ngầm nào rò vào từ hệ thống (bundle exec, Virtualenv)."
+      },
+      {
+       "en": "Implicit dependency",
+       "vi": "Dependency ngầm định",
+       "definition": "Package hoặc system tool app giả định có sẵn mà không khai báo."
+      },
+      {
+       "en": "Vendoring",
+       "vi": "Đóng gói kèm app",
+       "definition": "Đặt dependency vào trong thư mục của app thay vì cài system-wide."
+      },
+      {
+       "en": "Site packages",
+       "vi": "Package cài toàn hệ thống",
+       "definition": "Thư viện cài system-wide, dùng chung cho mọi app trên máy."
+      }
+     ]
+    },
+    {
+     "type": "mission",
+     "title": "Mission tuần này: setup từ số 0",
+     "goal": "Chứng minh một service backend của team chạy được từ máy sạch chỉ theo README, và đưa mọi implicit dependency vào manifest/Dockerfile.",
+     "steps": [
+      "Chọn một service backend team đang maintain (ưu tiên service hay gây khó cho người mới).",
+      "Nhờ một thành viên (hoặc tự bạn trong container sạch `docker run -it node:20-slim bash`) setup từ đầu, chỉ làm theo README.",
+      "Ghi lại mọi bước phải cài/sửa thủ công: package, system tool, version runtime.",
+      "Tạo PR: thêm vào manifest + lockfile hoặc Dockerfile, cập nhật README về một build command.",
+      "Chạy lại từ máy sạch để xác nhận; chia sẻ kết quả 5 phút trong buổi sync của team."
+     ],
+     "days": 7,
+     "evidence": "Link PR đã merge + danh sách implicit dependency tìm được + thời gian setup trước/sau."
+    },
+    {
+     "type": "mastery-check",
+     "title": "Cổng m01 (đạt 80% để mở m02)",
+     "pass_score": 0.8,
+     "concepts": [
+      "twelve-factor-methodology",
+      "portability",
+      "codebase",
+      "deploy",
+      "implicit-dependency",
+      "dependency-declaration",
+      "dependency-isolation"
+     ],
+     "questions": [
+      {
+       "prompt": "Mục tiêu nào **không** nằm trong danh sách mục tiêu của Twelve-Factor?",
+       "options": [
+        {
+         "text": "Clean contract với hệ điều hành để tối đa portability",
+         "correct": false,
+         "explain": "Đây là mục tiêu sách nêu."
+        },
+        {
+         "text": "Giảm khác biệt dev/prod để làm continuous deployment",
+         "correct": false,
+         "explain": "Đây là mục tiêu sách nêu."
+        },
+        {
+         "text": "Bắt buộc mọi service viết bằng cùng một ngôn ngữ",
+         "correct": true,
+         "explain": "Đúng: sách nói phương pháp áp dụng cho app viết bằng bất kỳ ngôn ngữ nào."
+        },
+        {
+         "text": "Scale up mà không đổi nhiều về công cụ, kiến trúc",
+         "correct": false,
+         "explain": "Đây là mục tiêu sách nêu."
+        }
+       ]
+      },
+      {
+       "prompt": "Repo `shop` được deploy lên staging và production, và chạy trên laptop của 3 dev. Có bao nhiêu app và bao nhiêu deploy?",
+       "options": [
+        {
+         "text": "1 app, 5 deploy",
+         "correct": true,
+         "explain": "Đúng: một codebase là một app; mỗi instance chạy (kể cả local) là một deploy."
+        },
+        {
+         "text": "1 app, 2 deploy",
+         "correct": false,
+         "explain": "Sai: bản local của mỗi dev cũng là một deploy."
+        },
+        {
+         "text": "5 app, vì mỗi deploy là một app",
+         "correct": false,
+         "explain": "Sai: chung codebase thì là cùng một app."
+        }
+       ]
+      },
+      {
+       "prompt": "Team fork repo `crm` thành `crm-clientA` rồi sửa riêng lâu dài cho một khách hàng. Theo Factor I?",
+       "options": [
+        {
+         "text": "Hợp lệ: fork chung root commit nên vẫn là một codebase, mỗi bản là một deploy",
+         "correct": false,
+         "explain": "Sai: chung root commit thật, nhưng deploy là instance chạy *cùng* code (chỉ lệch version tạm thời). Hai bản tách nhánh vĩnh viễn là hai app dùng chung code."
+        },
+        {
+         "text": "Vi phạm: thành ra nhiều app dùng chung code; khác biệt nên ở config",
+         "correct": true,
+         "explain": "Đúng: sách gọi nhiều app dùng chung code là vi phạm. Gợi ý (ngoài sách): đưa khác biệt khách hàng vào config của một deploy riêng."
+        },
+        {
+         "text": "Hợp lệ nếu hai repo cùng ngôn ngữ",
+         "correct": false,
+         "explain": "Ngôn ngữ không liên quan."
+        }
+       ]
+      },
+      {
+       "prompt": "`api` và `worker` là hai app ở hai repo, cùng cần hàm xác thực token. Cách đúng?",
+       "options": [
+        {
+         "text": "Copy file `auth.js` sang cả hai repo",
+         "correct": false,
+         "explain": "Sai: nhiều app chia sẻ code theo kiểu này là vi phạm."
+        },
+        {
+         "text": "Gộp `api` và `worker` vào chung một repo cho tiện",
+         "correct": false,
+         "explain": "Chưa đúng: hai app thì hai codebase; vấn đề là code chung."
+        },
+        {
+         "text": "Tách thành library có version, khai báo trong manifest của từng app",
+         "correct": true,
+         "explain": "Đúng: sách khuyên factor code chung thành library qua dependency manager."
+        }
+       ]
+      },
+      {
+       "prompt": "Hệ thống gồm 4 service, mỗi service một repo. Phát biểu nào đúng?",
+       "options": [
+        {
+         "text": "Đây là một app vi phạm Factor I, vì cả hệ thống phải nằm trong một codebase",
+         "correct": false,
+         "explain": "Sai: nhiều codebase thì không phải một app."
+        },
+        {
+         "text": "Đây là distributed system; mỗi service là một app riêng",
+         "correct": true,
+         "explain": "Đúng: mỗi service có thể tự tuân thủ Twelve-Factor."
+        }
+       ]
+      },
+      {
+       "prompt": "Vì sao declaration và isolation phải đi cùng nhau?",
+       "options": [
+        {
+         "text": "Declaration nói app cần gì; isolation đảm bảo app không dùng gì ngoài đó",
+         "correct": true,
+         "explain": "Đúng: chỉ declaration thì package system-wide vẫn rò vào và che lỗi khai báo thiếu; chỉ isolation thì không có manifest để dựng lại môi trường."
+        },
+        {
+         "text": "Vì công cụ isolation như virtualenv phải đọc manifest mới biết cần chặn package nào",
+         "correct": false,
+         "explain": "Sai: virtualenv không đọc manifest; sách chỉ nói một trong hai là không đủ."
+        },
+        {
+         "text": "Không cần cả hai: chạy trong container là đủ, vì image đã cô lập hoàn toàn với host",
+         "correct": false,
+         "explain": "Container là một dạng isolation; vẫn cần manifest khai báo."
+        }
+       ]
+      },
+      {
+       "prompt": "Đọc manifest và code bên dưới. Dependency nào còn thiếu?",
+       "options": [
+        {
+         "text": "`express`",
+         "correct": false,
+         "explain": "`express` đã được khai báo."
+        },
+        {
+         "text": "`ioredis`",
+         "correct": true,
+         "explain": "Đúng: code `require('ioredis')` nhưng manifest không có — trên laptop chạy được có thể chỉ vì `ioredis` nằm trong `node_modules` ở thư mục cha hoặc `NODE_PATH`."
+        },
+        {
+         "text": "`node`",
+         "correct": false,
+         "explain": "`node` là runtime — điều kiện tiên quyết sách cho phép, không khai báo trong `dependencies`."
+        }
+       ],
+       "code": "// package.json\n{ \"dependencies\": { \"express\": \"4.19.2\", \"pg\": \"8.11.3\" } }\n\n// cache.js\nconst Redis = require('ioredis');\nconst express = require('express');"
+      },
+      {
+       "prompt": "Trong Dockerfile dưới đây, dòng nào là implicit dependency?",
+       "options": [
+        {
+         "text": "Dòng 1",
+         "correct": false,
+         "explain": "Base image là lựa chọn tường minh."
+        },
+        {
+         "text": "Dòng 4",
+         "correct": true,
+         "explain": "Đúng: `convert` (ImageMagick) không có trong image slim và không được cài — đúng ví dụ sách nêu."
+        },
+        {
+         "text": "Dòng 3",
+         "correct": false,
+         "explain": "`npm ci` cài theo lockfile — đây là declaration tốt."
+        }
+       ],
+       "code": "FROM node:20-slim\nCOPY package.json package-lock.json ./\nRUN npm ci\nRUN convert logo.png -resize 64x64 logo-64.png"
+      },
+      {
+       "prompt": "Cách khắc phục dòng `convert` ở câu trên phù hợp nhất với Factor II?",
+       "options": [
+        {
+         "text": "Ghi vào README \"nhớ cài ImageMagick\"",
+         "correct": false,
+         "explain": "Vẫn là ngầm định: dựa vào con người nhớ, không phải khai báo."
+        },
+        {
+         "text": "Cài ImageMagick tường minh trong Dockerfile (hoặc vendor tool vào app)",
+         "correct": true,
+         "explain": "Đúng: sách nói system tool cần thiết phải được vendor vào app."
+        },
+        {
+         "text": "Chỉ chạy CI trên runner đã cài sẵn ImageMagick",
+         "correct": false,
+         "explain": "Đó chính là dựa vào implicit existence của system tool."
+        }
+       ]
+      },
+      {
+       "prompt": "Sếp hỏi: \"Áp Twelve-Factor thì team được gì?\" Câu trả lời nào bám sát sách nhất?",
+       "options": [
+        {
+         "text": "Onboard nhanh, chạy được ở nhiều môi trường, sẵn sàng deploy liên tục",
+         "correct": true,
+         "explain": "Đúng: declarative setup, portability, continuous deployment."
+        },
+        {
+         "text": "Code chạy nhanh hơn nhờ tối ưu hiệu năng theo 12 nguyên tắc",
+         "correct": false,
+         "explain": "Sai: sách không nói về hiệu năng; mục tiêu là setup, portability, deploy, scale."
+        },
+        {
+         "text": "Team được chuẩn hóa một ngôn ngữ và một framework chung cho mọi service",
+         "correct": false,
+         "explain": "Sai: sách nói phương pháp áp dụng cho app viết bằng bất kỳ ngôn ngữ nào."
+        }
+       ]
+      },
+      {
+       "prompt": "Service Node có `package.json` nhưng `package-lock.json` bị `.gitignore`; CI chạy `npm install`. Hai build cách nhau một tuần cho ra version `pg` khác nhau. Sửa thế nào cho đúng Factor II?",
+       "options": [
+        {
+         "text": "Cài `pg` bằng `npm install -g pg@8.11.3` trên runner CI",
+         "correct": false,
+         "explain": "Sai: cài system-wide trên runner chính là dựa vào site packages ngầm định (và `require` cũng không thấy package global)."
+        },
+        {
+         "text": "Commit lockfile; CI và Dockerfile cài bằng `npm ci`",
+         "correct": true,
+         "explain": "Đúng: lockfile làm declaration *đầy đủ và chính xác*; `npm ci` là build command xác định, fail nếu lockfile lệch manifest."
+        },
+        {
+         "text": "Giữ nguyên, chỉ cần cache `node_modules` giữa các lần build trên CI cho ổn định",
+         "correct": false,
+         "explain": "Sai: cache chỉ che vấn đề; máy mới hay cache hết hạn lại trôi version vì không có declaration chính xác."
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

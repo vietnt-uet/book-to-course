@@ -1,0 +1,379 @@
+{
+ "module": "m01",
+ "title": "Fixture: mọi loại khối",
+ "objectives": [
+  "Kiểm tra runtime"
+ ],
+ "sections": [
+  {
+   "title": "Tất cả khối",
+   "minutes": 30,
+   "blocks": [
+    {
+     "type": "hook",
+     "question": "Repo của bạn có open-source được ngay mà không lộ secret nào không?",
+     "text": "Đây là **phép thử** của Factor III."
+    },
+    {
+     "type": "text",
+     "text": "**Config** là mọi thứ thay đổi giữa các deploy.\n\n- DB URL\n- API key\n- hostname",
+     "source": {
+      "chapter": "04",
+      "excerpt": "An app's config is everything that is likely to vary between deploys"
+     }
+    },
+    {
+     "type": "story",
+     "text": "Team A commit `config/prod.yml` lên GitHub public…",
+     "moral": "Secret không thuộc về code.",
+     "generated_example": true
+    },
+    {
+     "type": "concept-map",
+     "nodes": [
+      {
+       "id": "codebase",
+       "label": "Codebase",
+       "detail": "Một repo"
+      },
+      {
+       "id": "deploy",
+       "label": "Deploy",
+       "detail": "Một instance đang chạy"
+      },
+      {
+       "id": "config",
+       "label": "Config",
+       "detail": "Khác nhau giữa deploy"
+      }
+     ],
+     "edges": [
+      {
+       "from": "codebase",
+       "to": "deploy",
+       "label": "nhiều"
+      },
+      {
+       "from": "deploy",
+       "to": "config",
+       "label": "có"
+      }
+     ]
+    },
+    {
+     "type": "visual-explainer",
+     "steps": [
+      {
+       "title": "Một codebase",
+       "text": "Bắt đầu từ một repo.",
+       "mermaid": "graph LR; R[repo]"
+      },
+      {
+       "title": "Nhiều deploy",
+       "text": "Thêm config cho mỗi môi trường.",
+       "code": "DATABASE_URL=postgres://..."
+      }
+     ]
+    },
+    {
+     "type": "diagram",
+     "mermaid": "flowchart LR\n  A[App] -->|DATABASE_URL| B[(Postgres)]\n  A -->|REDIS_URL| C[(Redis)]",
+     "caption": "App gắn backing service qua URL"
+    },
+    {
+     "type": "flashcards",
+     "cards": [
+      {
+       "front": "Config là gì?",
+       "back": "Mọi thứ khác nhau giữa các deploy"
+      },
+      {
+       "front": "Lưu config ở đâu?",
+       "back": "Environment variable"
+      },
+      {
+       "front": "Open-source test?",
+       "back": "Mở code ngay mà không lộ credential"
+      }
+     ]
+    },
+    {
+     "type": "quiz",
+     "concepts": [
+      "config"
+     ],
+     "questions": [
+      {
+       "prompt": "Nên lưu DB password ở đâu?",
+       "options": [
+        {
+         "text": "Biến môi trường",
+         "correct": true,
+         "explain": "Đúng: Biến môi trường"
+        },
+        {
+         "text": "Hằng số trong code",
+         "correct": false,
+         "explain": "Sai: Hằng số trong code vi phạm nguyên tắc."
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "sort-match",
+     "mode": "sort",
+     "instruction": "Cái nào là config?",
+     "categories": [
+      "Config",
+      "Không phải config"
+     ],
+     "items": [
+      {
+       "text": "DATABASE_URL",
+       "answer": "Config"
+      },
+      {
+       "text": "Route table",
+       "answer": "Không phải config"
+      },
+      {
+       "text": "S3 key",
+       "answer": "Config"
+      }
+     ]
+    },
+    {
+     "type": "sort-match",
+     "mode": "match",
+     "items": [
+      {
+       "left": "Build",
+       "right": "Tạo artifact"
+      },
+      {
+       "left": "Release",
+       "right": "Artifact + config"
+      },
+      {
+       "left": "Run",
+       "right": "Chạy process"
+      }
+     ]
+    },
+    {
+     "type": "sort-match",
+     "mode": "order",
+     "instruction": "Xếp đúng thứ tự",
+     "items": [
+      "Build",
+      "Release",
+      "Run"
+     ]
+    },
+    {
+     "type": "scenario",
+     "intro": "2h sáng, DB prod hỏng.",
+     "start": "a",
+     "nodes": {
+      "a": {
+       "text": "Bạn làm gì?",
+       "choices": [
+        {
+         "text": "Sửa code trỏ DB mới",
+         "next": "bad",
+         "feedback": "Phải deploy lại code."
+        },
+        {
+         "text": "Đổi DATABASE_URL",
+         "next": "good",
+         "feedback": "Chỉ đổi config."
+        }
+       ]
+      },
+      "good": {
+       "text": "Hệ thống lên lại trong 5 phút.",
+       "outcome": "good"
+      },
+      "bad": {
+       "text": "Mất 1 giờ build.",
+       "outcome": "bad"
+      }
+     }
+    },
+    {
+     "type": "self-assess",
+     "statements": [
+      "Repo không chứa secret",
+      "Mỗi môi trường chỉ khác env var"
+     ],
+     "scale": [
+      "Chưa",
+      "Một phần",
+      "Hầu hết",
+      "Hoàn toàn"
+     ],
+     "interpretation": "Dưới 3: bắt đầu từ việc grep secret."
+    },
+    {
+     "type": "reflect",
+     "prompts": [
+      "Service nào của team đang hardcode config?"
+     ]
+    },
+    {
+     "type": "mission",
+     "goal": "Rà một repo tìm secret",
+     "steps": [
+      "grep -r password",
+      "Lập danh sách",
+      "Chuyển sang env var"
+     ],
+     "days": 7,
+     "evidence": "PR đã merge"
+    },
+    {
+     "type": "audio",
+     "text": "Config tách khỏi code.",
+     "lang": "vi-VN"
+    },
+    {
+     "type": "code-lab",
+     "language": "javascript",
+     "task": "Đọc `PORT` từ env, mặc định 3000, in ra.",
+     "code": "const port = 3000;\nconsole.log(port);",
+     "env": {
+      "PORT": "8080"
+     },
+     "expected_output": "8080",
+     "hint": "Dùng `process.env.PORT`",
+     "solution": "const port = process.env.PORT || 3000;\nconsole.log(port);"
+    },
+    {
+     "type": "code-lab",
+     "language": "python",
+     "task": "Đọc DATABASE_URL bằng os.environ",
+     "code": "import os\nprint(os.environ['DATABASE_URL'])",
+     "run_locally": "DATABASE_URL=sqlite:// python app.py"
+    },
+    {
+     "type": "debug-challenge",
+     "language": "python",
+     "code": "import os\nDB = 'postgres://admin:123@prod/db'\nPORT = os.environ.get('PORT')\nif ENV == 'staging':\n    DEBUG = True",
+     "bugs": [
+      {
+       "line": 2,
+       "explain": "Credential hardcoded."
+      },
+      {
+       "line": 4,
+       "explain": "Rẽ nhánh theo tên môi trường."
+      }
+     ]
+    },
+    {
+     "type": "glossary",
+     "terms": [
+      {
+       "en": "Config",
+       "vi": "Cấu hình",
+       "definition": "Mọi thứ khác nhau giữa các deploy"
+      }
+     ]
+    },
+    {
+     "type": "recap",
+     "takeaways": [
+      "Config ở env var",
+      "Một codebase, nhiều deploy",
+      "Không gom config theo tên môi trường"
+     ]
+    },
+    {
+     "type": "mastery-check",
+     "pass_score": 0.8,
+     "concepts": [
+      "config"
+     ],
+     "questions": [
+      {
+       "prompt": "Câu 1: chọn cách đúng",
+       "options": [
+        {
+         "text": "Dùng env var",
+         "correct": true,
+         "explain": "Đúng: Dùng env var"
+        },
+        {
+         "text": "Hardcode",
+         "correct": false,
+         "explain": "Sai: Hardcode vi phạm nguyên tắc."
+        }
+       ]
+      },
+      {
+       "prompt": "Câu 2: chọn cách đúng",
+       "options": [
+        {
+         "text": "Dùng env var",
+         "correct": true,
+         "explain": "Đúng: Dùng env var"
+        },
+        {
+         "text": "Hardcode",
+         "correct": false,
+         "explain": "Sai: Hardcode vi phạm nguyên tắc."
+        }
+       ]
+      },
+      {
+       "prompt": "Câu 3: chọn cách đúng",
+       "options": [
+        {
+         "text": "Dùng env var",
+         "correct": true,
+         "explain": "Đúng: Dùng env var"
+        },
+        {
+         "text": "Hardcode",
+         "correct": false,
+         "explain": "Sai: Hardcode vi phạm nguyên tắc."
+        }
+       ]
+      },
+      {
+       "prompt": "Câu 4: chọn cách đúng",
+       "options": [
+        {
+         "text": "Dùng env var",
+         "correct": true,
+         "explain": "Đúng: Dùng env var"
+        },
+        {
+         "text": "Hardcode",
+         "correct": false,
+         "explain": "Sai: Hardcode vi phạm nguyên tắc."
+        }
+       ]
+      },
+      {
+       "prompt": "Câu 5: chọn cách đúng",
+       "options": [
+        {
+         "text": "Dùng env var",
+         "correct": true,
+         "explain": "Đúng: Dùng env var"
+        },
+        {
+         "text": "Hardcode",
+         "correct": false,
+         "explain": "Sai: Hardcode vi phạm nguyên tắc."
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,758 @@
+{
+  "module": "m06",
+  "title": "Concurrency: process model, process type và scale out (Factor VIII)",
+  "objectives": [
+    "Mô tả process model: mỗi loại công việc gán cho một process type (web, worker, clock) và process formation là số lượng của từng loại.",
+    "Viết Procfile hoặc docker-compose/Kubernetes manifest khai báo web và worker như các process type riêng, rồi scale out từng loại độc lập.",
+    "Đánh giá khi nào scale out bằng thêm process tốt hơn scale up một VM/uberprocess lớn hơn."
+  ],
+  "sections": [
+    {
+      "title": "Mua server to hơn hay đổi cách chạy process?",
+      "minutes": 20,
+      "blocks": [
+        {
+          "type": "hook",
+          "question": "API đăng ký của team mất gần 1 giây mỗi request vì gửi email chào mừng ngay trong request. Một thành viên đề xuất: \"Nâng VM từ 4 lên 16 vCPU là xong\". Bạn có đồng ý không?",
+          "text": "Ghi lại câu trả lời. Module này cho bạn một cách nhìn khác: **chia công việc theo process type** rồi **scale từng loại**.",
+          "generated_example": true
+        },
+        {
+          "type": "text",
+          "title": "Hai mô hình quen thuộc, process gần như vô hình",
+          "text": "Web app từng chạy theo nhiều kiểu:\n\n- **PHP**: process là child process của Apache, sinh ra theo lượng request.\n- **Java**: JVM là một **uberprocess** khổng lồ, chiếm sẵn một khối lớn CPU và memory lúc khởi động, xử lý concurrency bằng thread bên trong.\n\nCả hai trường hợp, dev gần như *không thấy* process đang chạy. Process là chi tiết hạ tầng, không phải thứ dev thiết kế.",
+          "source": {
+            "chapter": "09",
+            "excerpt": "In both cases, the running process(es) are only minimally visible to the developers of the app."
+          }
+        },
+        {
+          "type": "diagram",
+          "title": "Ba cách chạy cùng một app",
+          "mermaid": "flowchart LR\n  subgraph PHP[\"Apache + PHP\"]\n    AP[Apache] --> C1[\"child\"]\n    AP --> C2[\"child\"]\n  end\n  subgraph JVM[\"JVM uberprocess\"]\n    J[\"1 process lớn\"] --> T1[thread]\n    J --> T2[thread]\n    J --> T3[thread]\n  end\n  subgraph TF[\"Twelve-factor\"]\n    W1[\"web.1\"]\n    W2[\"web.2\"]\n    K1[\"worker.1\"]\n  end",
+          "caption": "Bên phải, mỗi process là một đơn vị dev đặt tên, khai báo và scale được."
+        },
+        {
+          "type": "text",
+          "title": "Process là công dân hạng nhất",
+          "text": "**In the twelve-factor app, processes are a first class citizen.** Theo mô hình unix cho service daemon, dev thiết kế app xử lý nhiều loại workload bằng cách gán **mỗi loại công việc cho một process type**: HTTP request cho process `web`, tác vụ nền chạy lâu cho process `worker`.\n\nĐiều này *không cấm* multiplexing bên trong process: thread trong VM, hay mô hình async/evented như **Node.js**, Twisted, EventMachine vẫn dùng bình thường. Event loop của Node vẫn là một process.",
+          "source": {
+            "chapter": "09",
+            "excerpt": "**In the twelve-factor app, processes are a first class citizen.**"
+          }
+        },
+        {
+          "type": "quiz",
+          "title": "Kiểm tra nhanh",
+          "concepts": [
+            "process-model"
+          ],
+          "questions": [
+            {
+              "prompt": "Service Node.js của bạn dùng async/await và event loop. Theo Factor VIII, điều này có mâu thuẫn với process model không?",
+              "options": [
+                {
+                  "text": "Có, phải bỏ async/await và chạy nhiều process đơn luồng thay thế.",
+                  "correct": false,
+                  "explain": "Sai: sách nói process model không loại trừ multiplexing nội bộ như Node.js."
+                },
+                {
+                  "text": "Không, async ở bên trong một process; app vẫn scale bằng nhiều process.",
+                  "correct": true,
+                  "explain": "Đúng: multiplexing nội bộ được phép, nhưng một VM chỉ lớn được đến mức nào đó."
+                },
+                {
+                  "text": "Có, vì một process Node.js dùng event loop bị coi là uberprocess như JVM.",
+                  "correct": false,
+                  "explain": "Sai: vấn đề của uberprocess không phải async; mà là chỉ dựa vào một process lớn để scale."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Process type và process formation",
+      "minutes": 24,
+      "blocks": [
+        {
+          "type": "visual-explainer",
+          "title": "Hai trục: loại process × số lượng",
+          "source": {
+            "chapter": "09",
+            "excerpt": "The array of process types and number of processes of each type is known as the *process formation*."
+          },
+          "steps": [
+            {
+              "title": "Trục ngang: workload diversity",
+              "text": "Mỗi loại công việc là một **process type**. Ví dụ: `web` nhận HTTP, `worker` xử lý job nền, `clock` lên lịch job định kỳ.",
+              "mermaid": "flowchart LR\n  W[web] --- K[worker] --- CL[clock]"
+            },
+            {
+              "title": "Trục dọc: scale",
+              "text": "Mỗi type chạy **không hoặc nhiều** process. Formation ban đầu: `web=2 worker=1 clock=1`.",
+              "mermaid": "flowchart TD\n  subgraph web\n    w1[web.1]\n    w2[web.2]\n  end\n  subgraph worker\n    k1[worker.1]\n  end\n  subgraph clock\n    c1[clock.1]\n  end"
+            },
+            {
+              "title": "Scale một type, không đụng type khác",
+              "text": "Queue email dồn lại: tăng `worker` lên 3. `web` và `clock` giữ nguyên. Formation mới: `web=2 worker=3 clock=1`.",
+              "mermaid": "flowchart TD\n  subgraph web\n    w1[web.1]\n    w2[web.2]\n  end\n  subgraph worker\n    k1[worker.1]\n    k2[worker.2]\n    k3[worker.3]\n  end\n  subgraph clock\n    c1[clock.1]\n  end"
+            },
+            {
+              "title": "Ghép lại",
+              "text": "Sách tóm gọn: **scale được biểu diễn bằng số process đang chạy, sự đa dạng workload được biểu diễn bằng process type**. Lưu ý: `clock` là ví dụ minh hoạ; sách chỉ nêu `web` và `worker`.",
+              "code": "formation: web=2 worker=3 clock=1"
+            }
+          ]
+        },
+        {
+          "type": "sort-match",
+          "title": "Gán workload cho process type",
+          "mode": "sort",
+          "concepts": [
+            "process-type"
+          ],
+          "instruction": "Mỗi công việc của một service e-commerce nên chạy ở process type nào?",
+          "categories": [
+            "web",
+            "worker",
+            "clock"
+          ],
+          "items": [
+            {
+              "text": "Trả JSON cho `GET /products`",
+              "answer": "web"
+            },
+            {
+              "text": "Gửi email xác nhận đơn hàng",
+              "answer": "worker"
+            },
+            {
+              "text": "Resize ảnh sản phẩm vừa upload",
+              "answer": "worker"
+            },
+            {
+              "text": "Mỗi 5 phút đẩy job \"đồng bộ tồn kho\" vào queue",
+              "answer": "clock"
+            },
+            {
+              "text": "Nhận webhook thanh toán từ cổng thanh toán",
+              "answer": "web"
+            },
+            {
+              "text": "Xuất báo cáo doanh thu CSV 200 MB",
+              "answer": "worker"
+            }
+          ],
+          "generated_example": true
+        },
+        {
+          "type": "code-lab",
+          "title": "Lab: tách gửi email ra worker",
+          "concepts": [
+            "process-type",
+            "horizontal-scaling"
+          ],
+          "language": "javascript",
+          "task": "Hiện mỗi `POST /signup` tốn 820ms vì gửi email đồng bộ. Hãy tách thành hai process type:\n\n1. `web`: `handleSignup` chỉ đẩy job `{ type: 'welcome-email', user }` vào một mảng `queue` (mô phỏng Redis/BullMQ) và trả về 20ms.\n2. `worker`: tạo `WORKER_COUNT` worker (đọc từ env, mặc định 1), chia job round-robin.\n3. In `formation: web=1 worker=<n>`, rồi mỗi worker một dòng `worker.<i>: <các user>`.",
+          "code": "// Web process gửi email NGAY trong request -> mỗi request chậm\nconst EMAIL_MS = 800; // thời gian gửi 1 email (giả lập)\n\nfunction handleSignup(user) {\n  const cost = 20 + EMAIL_MS; // ghi DB + gửi email đồng bộ\n  return cost;\n}\n\nconst users = ['an', 'binh', 'chi', 'dung', 'em', 'giang'];\nusers.forEach(u => console.log('POST /signup ' + u + ': ' + handleSignup(u) + 'ms'));",
+          "env": {
+            "WORKER_COUNT": "3"
+          },
+          "expected_output": "POST /signup an: 20ms\nPOST /signup binh: 20ms\nPOST /signup chi: 20ms\nPOST /signup dung: 20ms\nPOST /signup em: 20ms\nPOST /signup giang: 20ms\nformation: web=1 worker=3\nworker.1: an, dung\nworker.2: binh, em\nworker.3: chi, giang",
+          "hint": "Dùng `Array.from({ length: WORKER_COUNT }, ...)` để tạo worker, rồi `queue.shift()` trong vòng `while` và gán cho `workers[i++ % workers.length]`.",
+          "solution": "const WORKER_COUNT = Number(process.env.WORKER_COUNT || 1);\nconst queue = []; // mô phỏng queue (Redis/BullMQ) - một backing service\n\n// Process type \"web\": chỉ ghi DB và đẩy job, trả response ngay\nfunction handleSignup(user) {\n  queue.push({ type: 'welcome-email', user });\n  return 20;\n}\n\nconst users = ['an', 'binh', 'chi', 'dung', 'em', 'giang'];\nusers.forEach(u => console.log('POST /signup ' + u + ': ' + handleSignup(u) + 'ms'));\n\n// Process type \"worker\": WORKER_COUNT process cùng lấy job từ queue\nconst workers = Array.from({ length: WORKER_COUNT }, (_, i) => ({ name: 'worker.' + (i + 1), done: [] }));\nlet i = 0;\nwhile (queue.length > 0) {\n  const job = queue.shift();\n  workers[i++ % workers.length].done.push(job.user);\n}\n\nconsole.log('formation: web=1 worker=' + WORKER_COUNT);\nworkers.forEach(w => console.log(w.name + ': ' + w.done.join(', ')));",
+          "generated_example": true
+        },
+        {
+          "type": "code-lab",
+          "title": "Chạy thật: khai báo web và worker, scale worker=3",
+          "concepts": [
+            "process-type",
+            "horizontal-scaling"
+          ],
+          "language": "yaml",
+          "task": "Với service Node của team (web: Express, worker: BullMQ đọc `REDIS_URL`):\n\n1. Viết `Procfile` hai dòng `web` và `worker`, chạy bằng Foreman/`npx foreman start` ở dev.\n2. Viết `docker-compose.yml` dùng cùng image cho hai service `web` và `worker`.\n3. Scale `worker` lên 3, gửi 30 request signup và xem log từng worker nhận job.\n4. Nếu team dùng Kubernetes: viết `k8s/worker.yaml` như mẫu (và một Deployment `web` tương tự, cùng image, khác `command`), rồi scale bằng `kubectl scale deploy/worker --replicas=3`.",
+          "code": "# Procfile — mỗi dòng là một process type\nweb: node server.js\nworker: node worker.js\n\n# docker-compose.yml — cùng một image, hai process type\nservices:\n  web:\n    build: .\n    command: node server.js\n    environment:\n      PORT: \"5000\"\n      REDIS_URL: redis://redis:6379/0\n    ports: [\"5000\"]\n  worker:\n    build: .\n    command: node worker.js\n    environment:\n      REDIS_URL: redis://redis:6379/0\n  redis:\n    image: redis:7.2\n\n# k8s/worker.yaml — process type worker = một Deployment riêng\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: worker\nspec:\n  replicas: 3\n  selector:\n    matchLabels: { app: shop, process: worker }\n  template:\n    metadata:\n      labels: { app: shop, process: worker }\n    spec:\n      containers:\n        - name: worker\n          image: shop:git-3f9c2a1\n          command: [\"node\", \"worker.js\"]\n          envFrom:\n            - secretRef: { name: shop-config }   # REDIS_URL lấy từ config, không hardcode",
+          "hint": "`ports: [\"5000\"]` (không cố định host port) để có thể scale `web` mà không đụng cổng. Worker không cần port vì không nhận HTTP.",
+          "run_locally": "docker compose up -d --build\ndocker compose up -d --scale worker=3\ndocker compose ps\nfor i in $(seq 1 30); do curl -s -X POST localhost:$(docker compose port web 5000 | cut -d: -f2)/signup -d \"user=u$i\"; done\ndocker compose logs worker | grep welcome-email",
+          "generated_example": true
+        },
+        {
+          "type": "code-lab",
+          "title": "Lab nhỏ: formation là dữ liệu",
+          "concepts": [
+            "process-type"
+          ],
+          "language": "javascript",
+          "task": "Platform lưu formation dạng chuỗi trong `FORMATION`. Hãy:\n\n1. Viết `parseFormation` biến `\"web=2,worker=1,clock=1\"` thành object.\n2. Viết `scale(f, type, n)` trả về formation mới (không mutate cái cũ).\n3. In `before: ...` và `after: ...` kèm tổng số process, scale theo `SCALE_TYPE`/`SCALE_TO`.",
+          "code": "// Tính process formation từ khai báo trong env\nconst spec = process.env.FORMATION; // ví dụ \"web=2,worker=1\"\nconsole.log(spec);",
+          "env": {
+            "FORMATION": "web=2,worker=1,clock=1",
+            "SCALE_TYPE": "worker",
+            "SCALE_TO": "4"
+          },
+          "expected_output": "before: web=2 worker=1 clock=1 (total 4)\nafter: web=2 worker=4 clock=1 (total 7)",
+          "hint": "`s.split(',')` rồi `pair.split('=')`. Dùng `Object.assign({}, f, { [type]: n })` để tạo object mới.",
+          "solution": "function parseFormation(s) {\n  const f = {};\n  s.split(',').forEach(pair => {\n    const [type, n] = pair.split('=');\n    f[type] = Number(n);\n  });\n  return f;\n}\n\nfunction scale(f, type, n) {\n  return Object.assign({}, f, { [type]: n });\n}\n\nconst show = f => Object.keys(f).map(t => t + '=' + f[t]).join(' ');\nconst total = f => Object.values(f).reduce((a, b) => a + b, 0);\n\nlet f = parseFormation(process.env.FORMATION);\nconsole.log('before: ' + show(f) + ' (total ' + total(f) + ')');\nf = scale(f, process.env.SCALE_TYPE, Number(process.env.SCALE_TO));\nconsole.log('after: ' + show(f) + ' (total ' + total(f) + ')');",
+          "generated_example": true
+        },
+        {
+          "type": "reflect",
+          "title": "Formation của service bạn",
+          "prompts": [
+            "Service chính của team hiện có những loại công việc nào đang chạy *trong* web process mà đáng ra nên là worker?",
+            "Nếu viết formation hiện tại thành một dòng `web=? worker=? ...`, nó trông thế nào?"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Scale out hay scale up?",
+      "minutes": 21,
+      "blocks": [
+        {
+          "type": "text",
+          "title": "Một VM chỉ lớn được đến thế",
+          "text": "Một VM riêng lẻ chỉ lớn được đến một mức (**vertical scale**). Vì vậy app phải có khả năng **trải ra nhiều process trên nhiều máy vật lý**.\n\nĐây là lúc process model tỏa sáng. Nhờ process **share-nothing** và chia ngang được (m05), thêm concurrency là thao tác **đơn giản và đáng tin cậy**: chạy thêm process cùng type. Không cần đồng bộ session, không cần sticky routing.",
+          "source": {
+            "chapter": "09",
+            "excerpt": "The [share-nothing, horizontally partitionable nature of twelve-factor app processes](./processes) means that adding more concurrency is a simple and reliable operation."
+          }
+        },
+        {
+          "type": "diagram",
+          "title": "Scale up vs scale out",
+          "mermaid": "flowchart LR\n  subgraph Up[\"Scale up\"]\n    V1[\"VM 4 vCPU\"] -->|\"nâng cấp\"| V2[\"VM 16 vCPU\"]\n    V2 -->|\"trần phần cứng\"| X[\"Không lớn thêm được\"]\n  end\n  subgraph Out[\"Scale out\"]\n    A[\"web x2, worker x1\"] -->|\"thêm process\"| B[\"web x4, worker x3\"]\n    B -->|\"thêm máy\"| C[\"web x8 trên 3 node\"]\n  end",
+          "caption": "Scale up chạm trần và scale mọi thứ cùng lúc. Scale out tăng đúng process type đang thiếu, trên bao nhiêu máy cũng được.",
+          "generated_example": true
+        },
+        {
+          "type": "quiz",
+          "title": "Đánh giá lựa chọn scale",
+          "concepts": [
+            "horizontal-scaling",
+            "process-type"
+          ],
+          "questions": [
+            {
+              "prompt": "Quay lại hook: API signup chậm vì gửi email trong request. Phương án nào tốt nhất?",
+              "options": [
+                {
+                  "text": "Nâng VM lên 16 vCPU để request xử lý nhanh hơn.",
+                  "correct": false,
+                  "explain": "Sai: thời gian chủ yếu là chờ SMTP, thêm CPU không rút ngắn; và một VM có trần."
+                },
+                {
+                  "text": "Tách email ra process type `worker` đọc từ queue, scale worker theo độ dài queue.",
+                  "correct": true,
+                  "explain": "Đúng: gán đúng loại công việc cho đúng process type, rồi scale riêng phần nặng."
+                },
+                {
+                  "text": "Tăng số thread trong web process lên 200 để chạy song song nhiều email hơn.",
+                  "correct": false,
+                  "explain": "Sai: multiplexing nội bộ được phép nhưng request vẫn phải chờ email, và vẫn bị giới hạn bởi một VM."
+                }
+              ]
+            },
+            {
+              "prompt": "Khi nào thêm process **không** giúp scale out đơn giản và tin cậy?",
+              "options": [
+                {
+                  "text": "Khi process giữ session trong RAM và ghi file upload ra disk cục bộ.",
+                  "correct": true,
+                  "explain": "Đúng: scale out dựa trên tính share-nothing của m05; có state cục bộ thì thêm process sinh lỗi."
+                },
+                {
+                  "text": "Khi app dùng Node.js với async I/O và event loop đơn luồng.",
+                  "correct": false,
+                  "explain": "Sai: async là multiplexing nội bộ, không cản scale out."
+                },
+                {
+                  "text": "Khi web và worker cùng dùng một Docker image, chỉ khác command.",
+                  "correct": false,
+                  "explain": "Sai: cùng image, khác command là cách phổ biến để khai báo nhiều process type."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "scenario",
+          "title": "Black Friday: traffic tăng 5 lần",
+          "concepts": [
+            "horizontal-scaling",
+            "process-type"
+          ],
+          "intro": "Formation hiện tại: `web=2 worker=1`. Đợt khuyến mãi bắt đầu, traffic tăng 5x. Dashboard: p95 latency của web tăng từ 120ms lên 900ms, queue email dồn 8.000 job. DB CPU 35%.",
+          "start": "a",
+          "nodes": {
+            "a": {
+              "text": "Bước đầu tiên của bạn?",
+              "choices": [
+                {
+                  "text": "Nâng VM chạy cả web và worker lên gấp đôi CPU/RAM.",
+                  "next": "up",
+                  "feedback": "Cần downtime để resize, và tài nguyên tăng cho cả phần không thiếu."
+                },
+                {
+                  "text": "Scale `web` lên 8 và `worker` lên 4, giữ nguyên code.",
+                  "next": "out",
+                  "feedback": "Tăng đúng hai process type đang thiếu, mỗi loại theo tín hiệu riêng."
+                },
+                {
+                  "text": "Chỉ scale `worker` lên 10, vì queue đang dồn.",
+                  "next": "onlyworker",
+                  "feedback": "Queue sẽ giảm, nhưng latency web vẫn cao."
+                }
+              ]
+            },
+            "up": {
+              "text": "Resize mất 15 phút downtime giữa giờ cao điểm. Sau đó web khá hơn nhưng queue vẫn dồn vì vẫn chỉ có 1 worker.",
+              "outcome": "bad"
+            },
+            "onlyworker": {
+              "text": "Queue về 0 sau 20 phút, nhưng người dùng vẫn than trang chậm. Bạn làm gì tiếp?",
+              "choices": [
+                {
+                  "text": "Scale `web` lên 8.",
+                  "next": "late",
+                  "feedback": "Đúng hướng, chỉ là muộn hơn cần thiết."
+                },
+                {
+                  "text": "Thêm thread cho web process.",
+                  "next": "threads",
+                  "feedback": "Vẫn bị giới hạn bởi một VM; không phải cách scale của twelve-factor."
+                }
+              ]
+            },
+            "late": {
+              "text": "Latency về 150ms. Hệ thống ổn, nhưng 20 phút đầu bạn đã mất một phần đơn hàng.",
+              "outcome": "ok"
+            },
+            "out": {
+              "text": "Latency web về 140ms, queue giảm đều. DB CPU lên 70%. Bạn tính scale tiếp `worker` lên 12 để xả queue nhanh hơn?",
+              "choices": [
+                {
+                  "text": "Có, càng nhiều worker càng tốt.",
+                  "next": "dbhot",
+                  "feedback": "Process scale dễ, nhưng backing service dùng chung (DB) có giới hạn riêng."
+                },
+                {
+                  "text": "Giữ worker=4, theo dõi DB và queue; chỉ tăng khi DB còn dư.",
+                  "next": "good",
+                  "feedback": "Scale theo tín hiệu, nhớ rằng mọi process cùng dùng backing service."
+                }
+              ]
+            },
+            "dbhot": {
+              "text": "DB CPU chạm 98%, mọi process (cả web) chậm theo. Bạn phải giảm worker về 4.",
+              "outcome": "ok"
+            },
+            "good": {
+              "text": "Đợt khuyến mãi qua êm. Sau sự kiện, bạn scale về `web=2 worker=1` chỉ bằng một lệnh.",
+              "outcome": "good"
+            },
+            "threads": {
+              "text": "Thêm thread giúp mỗi web process nhận thêm request, nhưng vẫn chỉ 2 process trên máy cũ. CPU chạm 100%, p95 vẫn quanh 800ms suốt đợt khuyến mãi.",
+              "outcome": "bad"
+            }
+          },
+          "generated_example": true
+        }
+      ]
+    },
+    {
+      "title": "Để process manager lo daemon",
+      "minutes": 20,
+      "blocks": [
+        {
+          "type": "diagram",
+          "title": "Ai làm gì?",
+          "mermaid": "flowchart TD\n  PM[\"Process manager (systemd / Kubernetes / Foreman)\"]\n  PM -->|\"start, foreground\"| W[\"web.1\"]\n  PM -->|\"start, foreground\"| K[\"worker.1\"]\n  W -->|\"stdout/stderr\"| PM\n  K -->|\"stdout/stderr\"| PM\n  PM -->|\"crash thì restart\"| K\n  U[\"Người vận hành\"] -->|\"restart / stop / scale\"| PM",
+          "caption": "App chạy ở foreground. Process manager giữ output stream, phản ứng khi process crash, xử lý restart và shutdown do người dùng yêu cầu."
+        },
+        {
+          "type": "text",
+          "title": "Không daemonize, không PID file",
+          "text": "Process twelve-factor **không bao giờ daemonize** hay **ghi PID file**. Thay vào đó, dựa vào process manager của hệ điều hành hoặc platform: **systemd**, process manager phân tán trên cloud platform (với bạn: Kubernetes), hoặc **Foreman** khi dev.\n\nProcess manager lo: quản lý **output stream**, phản ứng khi process **crash**, và xử lý **restart/shutdown** do người dùng yêu cầu. App chỉ cần chạy foreground và làm đúng việc của mình.",
+          "source": {
+            "chapter": "09",
+            "excerpt": "Twelve-factor app processes [should never daemonize](http://dustin.github.com/2010/02/28/running-processes.html) or write PID files."
+          }
+        },
+        {
+          "type": "debug-challenge",
+          "title": "Pod restart liên tục",
+          "concepts": [
+            "process-manager"
+          ],
+          "language": "javascript",
+          "instruction": "Script khởi động `server.js` được viết từ thời chạy trên VM. Lên Kubernetes, pod báo `Completed` rồi `CrashLoopBackOff` liên tục, và `kubectl logs` không có gì. Bấm vào các dòng gây lỗi.",
+          "code": "const fs = require('fs');\nconst { spawn } = require('child_process');\nconst app = require('./app');\n\nif (!process.env.DAEMON_CHILD) {\n  const child = spawn(process.execPath, [__filename], {\n    detached: true,\n    stdio: 'ignore',\n    env: { ...process.env, DAEMON_CHILD: '1' }\n  });\n  child.unref();\n  fs.writeFileSync('/var/run/api.pid', String(child.pid));\n  process.exit(0);\n}\n\napp.listen(Number(process.env.PORT || 5000));",
+          "bugs": [
+            {
+              "line": 6,
+              "explain": "App tự fork một bản sao chạy nền (daemonize). Đây là việc của process manager; app nên chạy foreground."
+            },
+            {
+              "line": 7,
+              "explain": "`detached: true` tách child khỏi process cha, nên process manager không còn giám sát được process thật."
+            },
+            {
+              "line": 8,
+              "explain": "`stdio: 'ignore'` vứt bỏ stdout/stderr. Process manager không nhận được output stream nên `kubectl logs` trống."
+            },
+            {
+              "line": 12,
+              "explain": "Ghi PID file. Process manager tự biết PID của process nó khởi chạy; PID file chỉ thêm state cục bộ dễ sai."
+            },
+            {
+              "line": 13,
+              "explain": "Process cha (PID 1 trong container) thoát ngay, Kubernetes coi container đã kết thúc và restart, tạo vòng lặp CrashLoopBackOff."
+            }
+          ],
+          "generated_example": true
+        },
+        {
+          "type": "quiz",
+          "title": "Process manager",
+          "concepts": [
+            "process-manager"
+          ],
+          "questions": [
+            {
+              "prompt": "Bản sửa đúng cho script trên là gì?",
+              "options": [
+                {
+                  "text": "Giữ fork nhưng bỏ `process.exit(0)` để cha đứng chờ.",
+                  "correct": false,
+                  "explain": "Sai: vẫn daemonize và mất output stream; chỉ che triệu chứng."
+                },
+                {
+                  "text": "Chạy app foreground; để Kubernetes/systemd restart và thu stdout.",
+                  "correct": true,
+                  "explain": "Đúng: process manager lo crash, restart, shutdown và output stream."
+                },
+                {
+                  "text": "Chuyển PID file sang volume bền vững để không mất khi restart pod.",
+                  "correct": false,
+                  "explain": "Sai: vấn đề là app không nên ghi PID file chứ không phải nơi lưu file."
+                }
+              ]
+            },
+            {
+              "prompt": "Ở môi trường dev, ai đóng vai process manager cho Procfile?",
+              "options": [
+                {
+                  "text": "Chính app, qua một vòng `while (true)` tự restart khi lỗi.",
+                  "correct": false,
+                  "explain": "Sai: app không tự giám sát mình; đó là việc của process manager."
+                },
+                {
+                  "text": "Cron chạy mỗi phút để kiểm tra PID file.",
+                  "correct": false,
+                  "explain": "Sai: đây chính là kiểu dựa vào PID file mà sách khuyên tránh."
+                },
+                {
+                  "text": "Foreman (hoặc docker compose).",
+                  "correct": true,
+                  "explain": "Đúng: sách nêu Foreman là process manager cho môi trường dev."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "self-assess",
+          "title": "Tự đánh giá service của team",
+          "statements": [
+            "Mỗi loại công việc trong service đã có process type riêng (web, worker...).",
+            "Tôi scale được từng process type độc lập bằng một lệnh.",
+            "Không process nào tự daemonize hay ghi PID file; process manager giám sát tất cả."
+          ],
+          "scale": [
+            "1 - Chưa",
+            "2",
+            "3",
+            "4",
+            "5 - Hoàn toàn"
+          ],
+          "interpretation": "Điểm 1–2 ở câu nào thì đó là ưu tiên cho mission tuần này.",
+          "generated_example": true
+        }
+      ]
+    },
+    {
+      "title": "Tổng kết và cổng mastery",
+      "minutes": 20,
+      "blocks": [
+        {
+          "type": "recap",
+          "takeaways": [
+            "Process là công dân hạng nhất: mỗi loại công việc có process type riêng (web, worker...).",
+            "Process formation = các process type × số process mỗi type; scale từng type độc lập.",
+            "Scale out bằng thêm process, vì một VM chỉ lớn được đến mức nào đó; multiplexing nội bộ vẫn được phép.",
+            "Scale out đơn giản nhờ process stateless, share-nothing (m05).",
+            "Không daemonize, không PID file: để systemd/Kubernetes/Foreman lo output, crash, restart."
+          ]
+        },
+        {
+          "type": "glossary",
+          "terms": [
+            {
+              "en": "Process model",
+              "vi": "Mô hình process",
+              "definition": "Coi process là đơn vị kiến trúc hạng nhất, theo mô hình unix cho service daemon."
+            },
+            {
+              "en": "Process type",
+              "vi": "Loại process",
+              "definition": "Một loại công việc chạy trong process riêng, ví dụ web cho HTTP, worker cho job nền."
+            },
+            {
+              "en": "Process formation",
+              "vi": "Cơ cấu process",
+              "definition": "Tập process type và số process của mỗi type."
+            },
+            {
+              "en": "Uberprocess",
+              "vi": "Process khổng lồ",
+              "definition": "Một process lớn chiếm sẵn nhiều CPU/RAM và xử lý concurrency bằng thread bên trong, như JVM."
+            },
+            {
+              "en": "Vertical scale (scale up)",
+              "vi": "Mở rộng theo chiều dọc",
+              "definition": "Làm một máy/process lớn hơn; có trần."
+            },
+            {
+              "en": "Horizontal scaling (scale out)",
+              "vi": "Mở rộng theo chiều ngang",
+              "definition": "Thêm process, có thể trên nhiều máy."
+            },
+            {
+              "en": "Process manager",
+              "vi": "Trình quản lý process",
+              "definition": "systemd, process manager của cloud platform, hoặc Foreman: quản lý output, crash, restart, shutdown."
+            },
+            {
+              "en": "Daemonize",
+              "vi": "Chạy nền tự tách",
+              "definition": "Process tự fork vào nền và tách khỏi process cha; twelve-factor app không làm điều này."
+            }
+          ]
+        },
+        {
+          "type": "mission",
+          "title": "Vẽ formation cho service chính",
+          "goal": "Liệt kê mọi loại công việc trong service chính của team, đề xuất process formation và thống nhất với team việc tách ít nhất một tác vụ chậm ra worker.",
+          "steps": [
+            "Liệt kê mọi loại công việc service đang làm: endpoint HTTP, job nền, cron, tác vụ chạy trong request nhưng tốn thời gian (email, PDF, gọi API ngoài).",
+            "Đo hoặc ước lượng thời gian của các tác vụ chậm trong request (log, APM).",
+            "Viết bảng formation đề xuất (`web=? worker=? ...`) cho giờ bình thường và giờ cao điểm.",
+            "Kiểm tra cách service khởi động: có `nohup`, `&`, fork nền hay PID file không.",
+            "Trình bày trong buổi họp team (15 phút) và chọn một tác vụ để tách ra worker trong sprint tới."
+          ],
+          "days": 7,
+          "evidence": "Bảng formation đề xuất + ghi chú buổi họp với tác vụ được chọn để tách (ticket đã tạo).",
+          "generated_example": true
+        },
+        {
+          "type": "mastery-check",
+          "title": "Cổng m06",
+          "pass_score": 0.8,
+          "concepts": [
+            "process-model",
+            "process-type",
+            "horizontal-scaling",
+            "process-manager"
+          ],
+          "questions": [
+            {
+              "prompt": "Theo Factor VIII, process formation là gì?",
+              "options": [
+                {
+                  "text": "Danh sách process type và số process của mỗi type.",
+                  "correct": true,
+                  "explain": "Đúng: \"array of process types and number of processes of each type\"."
+                },
+                {
+                  "text": "Cấu hình CPU/RAM của VM chạy app.",
+                  "correct": false,
+                  "explain": "Sai: đó là kích thước máy, liên quan scale up."
+                },
+                {
+                  "text": "Thứ tự khởi động các process khi deploy release mới.",
+                  "correct": false,
+                  "explain": "Sai: formation nói về loại và số lượng, không về thứ tự."
+                }
+              ]
+            },
+            {
+              "prompt": "Service có: API REST, gửi push notification, tính lại bảng xếp hạng mỗi giờ. Formation hợp lý nhất?",
+              "options": [
+                {
+                  "text": "Một process `web` làm cả ba, dùng thread cho hai việc sau.",
+                  "correct": false,
+                  "explain": "Sai: các workload khác nhau không scale độc lập được."
+                },
+                {
+                  "text": "`web` cho API, `worker` cho push, `clock` đẩy job xếp hạng vào queue.",
+                  "correct": true,
+                  "explain": "Đúng: mỗi loại công việc một process type."
+                },
+                {
+                  "text": "Ba app riêng ở ba repo khác nhau cho từng loại công việc.",
+                  "correct": false,
+                  "explain": "Sai: chúng vẫn là một app, một codebase (m01); chỉ khác process type."
+                }
+              ]
+            },
+            {
+              "prompt": "Phát biểu nào đúng về multiplexing nội bộ (thread, async)?",
+              "options": [
+                {
+                  "text": "Bị cấm, mỗi process chỉ được xử lý một request tại một thời điểm.",
+                  "correct": false,
+                  "explain": "Sai: sách nói rõ không loại trừ multiplexing nội bộ."
+                },
+                {
+                  "text": "Thay thế được hoàn toàn cho scale out.",
+                  "correct": false,
+                  "explain": "Sai: một VM chỉ lớn được đến mức nào đó."
+                },
+                {
+                  "text": "Được phép, nhưng app vẫn phải trải ra nhiều process trên nhiều máy.",
+                  "correct": true,
+                  "explain": "Đúng: cả hai cùng tồn tại."
+                }
+              ]
+            },
+            {
+              "prompt": "Vì sao thêm process là thao tác đơn giản và tin cậy trong twelve-factor app?",
+              "options": [
+                {
+                  "text": "Vì process share-nothing, chia ngang được.",
+                  "correct": true,
+                  "explain": "Đúng: nền tảng từ Factor VI (m05)."
+                },
+                {
+                  "text": "Vì Kubernetes tự đồng bộ memory giữa các pod.",
+                  "correct": false,
+                  "explain": "Sai: không có đồng bộ memory; process đơn giản là không giữ state."
+                },
+                {
+                  "text": "Vì load balancer bật sticky session cho mọi người dùng.",
+                  "correct": false,
+                  "explain": "Sai: sticky session là vi phạm twelve-factor."
+                }
+              ]
+            },
+            {
+              "prompt": "Queue job tăng, web vẫn nhanh. Lệnh nào đúng tinh thần Factor VIII?",
+              "options": [
+                {
+                  "text": "`kubectl scale deploy/web --replicas=6`",
+                  "correct": false,
+                  "explain": "Sai: tăng nhầm process type không thiếu."
+                },
+                {
+                  "text": "Nâng node pool lên máy gấp đôi CPU.",
+                  "correct": false,
+                  "explain": "Sai: scale up, và tăng cho cả phần không cần."
+                },
+                {
+                  "text": "`docker compose up -d --scale worker=4`",
+                  "correct": true,
+                  "explain": "Đúng: scale đúng process type đang thiếu."
+                }
+              ]
+            },
+            {
+              "prompt": "Đọc `docker-compose.yml` sau. Điều gì đúng?",
+              "options": [
+                {
+                  "text": "Sai, vì web và worker phải build từ hai Dockerfile riêng để image nhỏ và tách biệt.",
+                  "correct": false,
+                  "explain": "Sai: cùng codebase, cùng image, khác command là bình thường."
+                },
+                {
+                  "text": "Hai process type từ cùng một image; scale `worker` không đụng `web`.",
+                  "correct": true,
+                  "explain": "Đúng: process type được khai báo bằng command riêng."
+                },
+                {
+                  "text": "Worker thiếu `ports` nên sẽ không nhận được job từ Redis queue.",
+                  "correct": false,
+                  "explain": "Sai: worker tự kết nối ra Redis để lấy job; nó không nhận HTTP nên không cần bind port."
+                }
+              ],
+              "code": "services:\n  web:\n    image: shop:git-3f9c2a1\n    command: node server.js\n    ports: [\"5000\"]\n  worker:\n    image: shop:git-3f9c2a1\n    command: node worker.js"
+            },
+            {
+              "prompt": "Đoạn khởi động nào vi phạm Factor VIII?",
+              "options": [
+                {
+                  "text": "`CMD [\"node\", \"server.js\"]` trong Dockerfile.",
+                  "correct": false,
+                  "explain": "Không vi phạm: chạy foreground, để process manager giám sát."
+                },
+                {
+                  "text": "`ExecStart=/usr/bin/node /srv/app/worker.js` trong unit systemd.",
+                  "correct": false,
+                  "explain": "Không vi phạm: systemd là process manager được sách nêu."
+                },
+                {
+                  "text": "`nohup node server.js & echo $! > /var/run/app.pid`",
+                  "correct": true,
+                  "explain": "Vi phạm: tự đưa vào nền và ghi PID file."
+                }
+              ]
+            },
+            {
+              "prompt": "Ai nên chịu trách nhiệm restart một worker bị crash?",
+              "options": [
+                {
+                  "text": "Process manager như systemd hoặc Kubernetes.",
+                  "correct": true,
+                  "explain": "Đúng: \"respond to crashed processes\"."
+                },
+                {
+                  "text": "Một thread watchdog chạy trong chính worker để tự khởi động lại.",
+                  "correct": false,
+                  "explain": "Sai: process chết thì watchdog bên trong cũng chết."
+                },
+                {
+                  "text": "Người on-call SSH vào máy chạy lại lệnh.",
+                  "correct": false,
+                  "explain": "Sai: đây là việc tự động của process manager."
+                }
+              ]
+            },
+            {
+              "prompt": "Team đề xuất thay 6 process nhỏ bằng 1 uberprocess JVM 64 GB để \"đỡ quản lý\". Đánh giá nào hợp lý nhất?",
+              "options": [
+                {
+                  "text": "Tốt hơn, vì thread rẻ hơn process và chỉ cần theo dõi một JVM duy nhất.",
+                  "correct": false,
+                  "explain": "Sai: chi phí thread không phải trọng tâm; trần một VM và mất khả năng scale theo type mới là vấn đề."
+                },
+                {
+                  "text": "Rủi ro: chạm trần một máy và không scale riêng được từng workload.",
+                  "correct": true,
+                  "explain": "Đúng: process model cho phép scale từng type và trải nhiều máy."
+                },
+                {
+                  "text": "Không khác gì, miễn là đặt load balancer phía trước để chia request.",
+                  "correct": false,
+                  "explain": "Sai: chỉ có một process thì load balancer không có gì để chia."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

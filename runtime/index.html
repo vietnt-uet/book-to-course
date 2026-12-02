@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Khóa học</title>
+<link rel="stylesheet" href="assets/style.css">
+<script>try{var t=localStorage.getItem("b2c:theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" id="brand" href="#/">Khóa học</a>
+  <nav aria-label="Điều hướng">
+    <a href="#/">Lộ trình</a>
+    <a href="#/review">Ôn tập</a>
+    <a href="#/map">Bản đồ</a>
+    <a href="#/glossary">Thuật ngữ</a>
+  </nav>
+  <button class="icon-btn" id="theme" title="Đổi giao diện sáng/tối" aria-label="Đổi giao diện sáng tối">◐</button>
+  <div class="progress-line" id="progress-line"></div>
+</header>
+<main id="app"></main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="assets/vendor/mermaid.min.js"></script>
+<script src="course-data.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>

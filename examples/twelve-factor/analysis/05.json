@@ -1,0 +1,260 @@
+{
+  "chapter": "05",
+  "title": "IV. Backing services",
+  "summary": "Factor IV: treat backing services as attached resources. A backing service is any service the app consumes over the network (datastores, queues, SMTP, caches, third-party APIs). The app's code makes no distinction between local and third-party services; each is a resource reached through a URL or credentials stored in config, so a deploy can swap, attach or detach resources without code changes.",
+  "key_ideas": [
+    {
+      "idea": "A backing service is any service the app consumes over the network as part of its normal operation, whether locally managed or provided by a third party.",
+      "source": {
+        "chapter": "05",
+        "excerpt": "A *backing service* is any service the app consumes over the network as part of its normal operation."
+      }
+    },
+    {
+      "idea": "The app's code makes no distinction between local and third-party services; both are attached resources accessed via a locator/credentials stored in config.",
+      "source": {
+        "chapter": "05",
+        "excerpt": "**The code for a twelve-factor app makes no distinction between local and third party services.**"
+      }
+    },
+    {
+      "idea": "Swapping a backing service (e.g. local MySQL for Amazon RDS, local SMTP for Postmark) should require changing only the resource handle in config, never the code.",
+      "source": {
+        "chapter": "05",
+        "excerpt": "In both cases, only the resource handle in the config needs to change."
+      }
+    },
+    {
+      "idea": "Each distinct backing service is a separate resource, and resources are loosely coupled to the deploy, so they can be attached and detached at will.",
+      "source": {
+        "chapter": "05",
+        "excerpt": "Resources can be attached to and detached from deploys at will."
+      }
+    }
+  ],
+  "concepts": [
+    {
+      "id": "backing-service",
+      "name": {
+        "en": "Backing service",
+        "vi": "Backing service (dịch vụ phụ trợ)"
+      },
+      "definition": "Any service the app consumes over the network as part of its normal operation, such as datastores, messaging/queueing systems, SMTP services, caching systems, metrics services, binary asset stores and API-accessible consumer services.",
+      "prerequisites": [],
+      "source": {
+        "chapter": "05",
+        "excerpt": "A *backing service* is any service the app consumes over the network as part of its normal operation."
+      }
+    },
+    {
+      "id": "third-party-service",
+      "name": {
+        "en": "Third-party service",
+        "vi": "Dịch vụ bên thứ ba"
+      },
+      "definition": "A backing service provided and managed by an external party (e.g. Postmark, New Relic, Amazon S3, Twitter API) rather than by the app's own systems administrators; the twelve-factor app treats it no differently from a locally-managed one.",
+      "prerequisites": [
+        "backing-service"
+      ],
+      "source": {
+        "chapter": "05",
+        "excerpt": "the app may also have services provided and managed by third parties."
+      }
+    },
+    {
+      "id": "resource",
+      "name": {
+        "en": "Resource",
+        "vi": "Resource (tài nguyên)"
+      },
+      "definition": "Each distinct backing service instance; e.g. one MySQL database is one resource, and two MySQL databases used for application-layer sharding are two distinct resources.",
+      "prerequisites": [
+        "backing-service"
+      ],
+      "source": {
+        "chapter": "05",
+        "excerpt": "Each distinct backing service is a *resource*."
+      }
+    },
+    {
+      "id": "attached-resource",
+      "name": {
+        "en": "Attached resource",
+        "vi": "Attached resource (tài nguyên được gắn vào)"
+      },
+      "definition": "The twelve-factor view of a backing service: a resource loosely coupled to the deploy it is attached to, reached via a URL or other locator/credentials in config, and attachable/detachable at will without code changes.",
+      "prerequisites": [
+        "resource",
+        "config",
+        "deploy"
+      ],
+      "source": {
+        "chapter": "05",
+        "excerpt": "The twelve-factor app treats these databases as *attached resources*, which indicates their loose coupling to the deploy they are attached to."
+      }
+    },
+    {
+      "id": "resource-handle",
+      "name": {
+        "en": "Resource handle",
+        "vi": "Resource handle (định danh tài nguyên)"
+      },
+      "definition": "The URL or other locator/credentials, stored in config, through which the app reaches an attached resource; swapping a resource means changing only this handle.",
+      "prerequisites": [
+        "config",
+        "attached-resource"
+      ],
+      "source": {
+        "chapter": "05",
+        "excerpt": "only the resource handle in the config needs to change."
+      }
+    }
+  ],
+  "models_frameworks": [
+    {
+      "text": "Attached-resources model: a production deploy is attached to several backing services, each loosely coupled and replaceable via config.",
+      "concepts": [
+        "attached-resource",
+        "deploy",
+        "backing-service"
+      ],
+      "source": {
+        "chapter": "05",
+        "excerpt": "<img src=\"/images/attached-resources.png\" class=\"full\" alt=\"A production deploy attached to four backing services.\" />"
+      }
+    }
+  ],
+  "examples": [
+    {
+      "text": "Locally-managed backing services: datastores (MySQL, CouchDB), messaging/queueing (RabbitMQ, Beanstalkd), SMTP (Postfix), caching (Memcached).",
+      "concepts": [
+        "backing-service"
+      ],
+      "source": {
+        "chapter": "05",
+        "excerpt": "Examples include datastores (such as [MySQL](http://dev.mysql.com/) or [CouchDB](http://couchdb.apache.org/))"
+      }
+    },
+    {
+      "text": "Third-party backing services: SMTP (Postmark), metrics (New Relic, Loggly), binary assets (Amazon S3), consumer APIs (Twitter, Google Maps, Last.fm).",
+      "concepts": [
+        "third-party-service"
+      ],
+      "source": {
+        "chapter": "05",
+        "excerpt": "Examples include SMTP services (such as [Postmark](http://postmarkapp.com/))"
+      }
+    },
+    {
+      "text": "Swapping a local MySQL database for a third-party managed one (Amazon RDS), or a local SMTP server for Postmark, with no code changes.",
+      "concepts": [
+        "attached-resource",
+        "resource-handle"
+      ],
+      "source": {
+        "chapter": "05",
+        "excerpt": "A [deploy](./codebase) of the twelve-factor app should be able to swap out a local MySQL database with one managed by a third party"
+      }
+    },
+    {
+      "text": "Two MySQL databases used for application-layer sharding count as two distinct resources.",
+      "concepts": [
+        "resource"
+      ],
+      "source": {
+        "chapter": "05",
+        "excerpt": "two MySQL databases (used for sharding at the application layer) qualify as two distinct resources."
+      }
+    },
+    {
+      "text": "When the production database misbehaves due to a hardware issue, the administrator spins up a new database restored from backup, detaches the old one and attaches the new one, all without code changes.",
+      "concepts": [
+        "attached-resource"
+      ],
+      "source": {
+        "chapter": "05",
+        "excerpt": "The current production database could be detached, and the new database attached -- all without any code changes."
+      }
+    }
+  ],
+  "quotes": [
+    {
+      "text": "The code for a twelve-factor app makes no distinction between local and third party services.",
+      "concepts": [
+        "backing-service",
+        "third-party-service"
+      ],
+      "source": {
+        "chapter": "05",
+        "excerpt": "**The code for a twelve-factor app makes no distinction between local and third party services.**"
+      }
+    },
+    {
+      "text": "Resources can be attached to and detached from deploys at will.",
+      "concepts": [
+        "attached-resource"
+      ],
+      "source": {
+        "chapter": "05",
+        "excerpt": "Resources can be attached to and detached from deploys at will."
+      }
+    }
+  ],
+  "misconceptions": [
+    {
+      "text": "Treating local services and third-party services differently in code. Twelve-factor code makes no such distinction; both are attached resources.",
+      "concepts": [
+        "backing-service",
+        "third-party-service"
+      ],
+      "source": {
+        "chapter": "05",
+        "excerpt": "**The code for a twelve-factor app makes no distinction between local and third party services.**"
+      }
+    },
+    {
+      "text": "Needing code changes to switch or replace a backing service. Only the resource handle in config should change.",
+      "concepts": [
+        "resource-handle"
+      ],
+      "source": {
+        "chapter": "05",
+        "excerpt": "without any changes to the app's code."
+      }
+    }
+  ],
+  "actionable_practices": [
+    {
+      "text": "Access every backing service through a URL or other locator/credentials stored in config.",
+      "concepts": [
+        "resource-handle",
+        "config"
+      ],
+      "source": {
+        "chapter": "05",
+        "excerpt": "accessed via a URL or other locator/credentials stored in the [config](./config)."
+      }
+    },
+    {
+      "text": "Design deploys so that a backing service can be swapped (local to managed, or one instance to another) by changing only its resource handle.",
+      "concepts": [
+        "attached-resource",
+        "resource-handle"
+      ],
+      "source": {
+        "chapter": "05",
+        "excerpt": "In both cases, only the resource handle in the config needs to change."
+      }
+    },
+    {
+      "text": "Recover from a failing resource by attaching a replacement (e.g. a database restored from backup) and detaching the faulty one, without touching code.",
+      "concepts": [
+        "attached-resource"
+      ],
+      "source": {
+        "chapter": "05",
+        "excerpt": "the app's administrator might spin up a new database server restored from a recent backup."
+      }
+    }
+  ]
+}

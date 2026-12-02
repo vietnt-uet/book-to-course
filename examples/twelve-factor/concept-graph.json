@@ -1,0 +1,951 @@
+{
+  "nodes": [
+    {
+      "id": "twelve-factor-methodology",
+      "name": {
+        "en": "Twelve-factor methodology",
+        "vi": "Phương pháp luận Twelve-Factor"
+      },
+      "definition": "A methodology of twelve factors for building software-as-a-service apps that use declarative setup automation, are portable, deploy on modern cloud platforms, minimize dev/prod divergence and scale up without significant changes. It distills experience from hundreds of thousands of Heroku apps into a shared vocabulary for systemic problems such as software erosion.",
+      "chapters": [
+        "01"
+      ],
+      "level": 0
+    },
+    {
+      "id": "portability",
+      "name": {
+        "en": "Portability (clean contract with the OS)",
+        "vi": "Tính di động (portability) – hợp đồng rõ ràng với hệ điều hành"
+      },
+      "definition": "Keeping a clean, explicit contract between the app and the underlying operating system so that it offers maximum portability between execution environments.",
+      "chapters": [
+        "01",
+        "03",
+        "04",
+        "08"
+      ],
+      "level": 0
+    },
+    {
+      "id": "codebase",
+      "name": {
+        "en": "Codebase",
+        "vi": "Codebase (kho mã nguồn)"
+      },
+      "definition": "A single repo (centralized VCS) or set of repos sharing a root commit (decentralized VCS) in which the app is always tracked; there is exactly one codebase per app, multiple codebases make a distributed system, and code shared between apps belongs in libraries.",
+      "chapters": [
+        "02",
+        "03",
+        "04",
+        "06",
+        "13"
+      ],
+      "level": 0
+    },
+    {
+      "id": "deploy",
+      "name": {
+        "en": "Deploy",
+        "vi": "Deploy (bản triển khai)"
+      },
+      "definition": "A running instance of the app, such as production, staging or a developer's local copy; there are many deploys of one codebase, possibly at different versions.",
+      "chapters": [
+        "02",
+        "04",
+        "05",
+        "11"
+      ],
+      "level": 1
+    },
+    {
+      "id": "implicit-dependency",
+      "name": {
+        "en": "Implicit dependency",
+        "vi": "Dependency ngầm định (implicit dependency)"
+      },
+      "definition": "A system-wide package (site package) or system tool that the app assumes exists in its environment without declaring it; a twelve-factor app never relies on such dependencies.",
+      "chapters": [
+        "03"
+      ],
+      "level": 0
+    },
+    {
+      "id": "dependency-declaration",
+      "name": {
+        "en": "Dependency declaration",
+        "vi": "Khai báo dependency (dependency declaration)"
+      },
+      "definition": "Declaring all dependencies completely and exactly via a manifest (e.g. Gemfile, pip requirements), so a new developer can set up the app with a deterministic build command.",
+      "chapters": [
+        "02",
+        "03",
+        "06",
+        "08"
+      ],
+      "level": 1
+    },
+    {
+      "id": "dependency-isolation",
+      "name": {
+        "en": "Dependency isolation",
+        "vi": "Cô lập dependency (dependency isolation)"
+      },
+      "definition": "Using a tool at execution time (e.g. bundle exec, Virtualenv, vendoring) so no implicit dependencies leak in from the surrounding system; it is required together with dependency declaration, in dev and prod alike.",
+      "chapters": [
+        "03",
+        "13"
+      ],
+      "level": 2
+    },
+    {
+      "id": "config",
+      "name": {
+        "en": "Config",
+        "vi": "Config (cấu hình)"
+      },
+      "definition": "Everything likely to vary between deploys: resource handles to backing services, credentials for external services and per-deploy values; internal application config that does not vary between deploys is not config.",
+      "chapters": [
+        "04",
+        "05",
+        "06",
+        "13"
+      ],
+      "level": 2
+    },
+    {
+      "id": "config-code-separation",
+      "name": {
+        "en": "Strict separation of config from code",
+        "vi": "Tách bạch tuyệt đối config khỏi code"
+      },
+      "definition": "Config must never be stored in code as constants, because config varies across deploys and code does not; the litmus test is whether the codebase could be open-sourced at any moment without compromising credentials.",
+      "chapters": [
+        "04"
+      ],
+      "level": 3
+    },
+    {
+      "id": "environment-variable",
+      "name": {
+        "en": "Environment variable (env var)",
+        "vi": "Biến môi trường (environment variable)"
+      },
+      "definition": "The twelve-factor place for config: easy to change between deploys without code changes, unlikely to be checked into the repo, language- and OS-agnostic, and managed as granular, orthogonal controls per deploy.",
+      "chapters": [
+        "04"
+      ],
+      "level": 3
+    },
+    {
+      "id": "config-grouping",
+      "name": {
+        "en": "Config grouped into named environments",
+        "vi": "Gom config thành các \"environment\" đặt tên"
+      },
+      "definition": "Batching config into named groups such as development, test and production; this does not scale cleanly and leads to a combinatorial explosion of environments.",
+      "chapters": [
+        "04"
+      ],
+      "level": 3
+    },
+    {
+      "id": "backing-service",
+      "name": {
+        "en": "Backing service",
+        "vi": "Backing service (dịch vụ phụ trợ)"
+      },
+      "definition": "Any service the app consumes over the network as part of its normal operation, such as datastores, queues, SMTP services and caches, whether locally managed or third-party; each distinct instance is a separate resource.",
+      "chapters": [
+        "01",
+        "04",
+        "05",
+        "07",
+        "11",
+        "12"
+      ],
+      "level": 0
+    },
+    {
+      "id": "attached-resource",
+      "name": {
+        "en": "Attached resource",
+        "vi": "Attached resource (tài nguyên được gắn vào)"
+      },
+      "definition": "The twelve-factor view of a backing service: a resource loosely coupled to a deploy, reached via a resource handle (URL or credentials) stored in config, which can be attached, detached or swapped without code changes.",
+      "chapters": [
+        "05"
+      ],
+      "level": 3
+    },
+    {
+      "id": "build-stage",
+      "name": {
+        "en": "Build stage",
+        "vi": "Build stage (giai đoạn build)"
+      },
+      "definition": "The transform that converts a code repo at a given commit into an executable bundle called a build, fetching vendored dependencies and compiling binaries and assets.",
+      "chapters": [
+        "06",
+        "07"
+      ],
+      "level": 2
+    },
+    {
+      "id": "release",
+      "name": {
+        "en": "Release",
+        "vi": "Release (bản phát hành)"
+      },
+      "definition": "The output of the release stage: a build combined with the deploy's current config, ready for immediate execution; every release has a unique ID and is immutable, forming an append-only ledger.",
+      "chapters": [
+        "06",
+        "13"
+      ],
+      "level": 3
+    },
+    {
+      "id": "run-stage",
+      "name": {
+        "en": "Run stage (runtime)",
+        "vi": "Run stage / runtime (giai đoạn chạy)"
+      },
+      "definition": "The stage that runs the app in the execution environment by launching some set of its processes against a selected release; it should have as few moving parts as possible.",
+      "chapters": [
+        "06",
+        "07"
+      ],
+      "level": 4
+    },
+    {
+      "id": "build-release-run-separation",
+      "name": {
+        "en": "Strict separation of build, release and run",
+        "vi": "Tách biệt nghiêm ngặt build, release, run"
+      },
+      "definition": "The twelve-factor rule that the build, release and run stages are strictly separated, so code cannot be changed at runtime and changes must flow back through a new build and release.",
+      "chapters": [
+        "06"
+      ],
+      "level": 5
+    },
+    {
+      "id": "rollback",
+      "name": {
+        "en": "Rollback",
+        "vi": "Rollback (quay lui bản trước)"
+      },
+      "definition": "Returning the app to a previous release, a release-management capability that immutable, uniquely identified releases make possible.",
+      "chapters": [
+        "06"
+      ],
+      "level": 4
+    },
+    {
+      "id": "process",
+      "name": {
+        "en": "Process",
+        "vi": "Process (tiến trình)"
+      },
+      "definition": "A running instance of the app's code in the execution environment; the app executes as one or more processes, launched against a release.",
+      "chapters": [
+        "07",
+        "08",
+        "09"
+      ],
+      "level": 5
+    },
+    {
+      "id": "stateless-process",
+      "name": {
+        "en": "Stateless, share-nothing process",
+        "vi": "Process phi trạng thái, không chia sẻ (stateless, share-nothing)"
+      },
+      "definition": "Twelve-factor processes are stateless and share nothing; any data that must persist is stored in a stateful backing service, and memory or local disk may only serve as a brief, single-transaction cache.",
+      "chapters": [
+        "07",
+        "09",
+        "10"
+      ],
+      "level": 6
+    },
+    {
+      "id": "sticky-session",
+      "name": {
+        "en": "Sticky session",
+        "vi": "Sticky session (phiên dính)"
+      },
+      "definition": "Caching user session data in process memory and expecting the same visitor to be routed to the same process; this violates twelve-factor, and session state belongs in a time-expiring datastore such as Memcached or Redis.",
+      "chapters": [
+        "07"
+      ],
+      "level": 7
+    },
+    {
+      "id": "port-binding",
+      "name": {
+        "en": "Port binding",
+        "vi": "Port binding (gắn cổng)"
+      },
+      "definition": "A self-contained app exports HTTP (or another service) by bundling a webserver library through dependency declaration and binding to a port, rather than relying on runtime injection into a webserver container such as Apache HTTPD or Tomcat.",
+      "chapters": [
+        "08"
+      ],
+      "level": 6
+    },
+    {
+      "id": "routing-layer",
+      "name": {
+        "en": "Routing layer",
+        "vi": "Routing layer (tầng định tuyến)"
+      },
+      "definition": "The deployment component that routes requests from a public-facing hostname to the port-bound web processes.",
+      "chapters": [
+        "08"
+      ],
+      "level": 7
+    },
+    {
+      "id": "process-model",
+      "name": {
+        "en": "Process model",
+        "vi": "Mô hình process (process model)"
+      },
+      "definition": "Treating processes as first-class citizens, following the unix process model for service daemons, so that the developer architects the app to handle different workloads by assigning each to a process type.",
+      "chapters": [
+        "09",
+        "12"
+      ],
+      "level": 7
+    },
+    {
+      "id": "process-type",
+      "name": {
+        "en": "Process type and formation",
+        "vi": "Loại process và cơ cấu process (process type & formation)"
+      },
+      "definition": "A process type is a kind of work handled by its own processes (e.g. web for HTTP requests, worker for background jobs); the process formation is the set of process types and the number of processes of each.",
+      "chapters": [
+        "09",
+        "10",
+        "13"
+      ],
+      "level": 8
+    },
+    {
+      "id": "horizontal-scaling",
+      "name": {
+        "en": "Horizontal scaling (scale out)",
+        "vi": "Mở rộng theo chiều ngang (scale out)"
+      },
+      "definition": "Adding concurrency by running more processes, possibly across multiple machines, rather than only growing a single VM; share-nothing processes make this simple and reliable.",
+      "chapters": [
+        "01",
+        "09"
+      ],
+      "level": 8
+    },
+    {
+      "id": "process-manager",
+      "name": {
+        "en": "Process manager",
+        "vi": "Trình quản lý process (process manager)"
+      },
+      "definition": "The OS or platform process manager (e.g. systemd, a cloud platform's manager, Foreman in development) that manages output streams, crashed processes, restarts and shutdowns; the app itself never daemonizes or writes PID files.",
+      "chapters": [
+        "09",
+        "10"
+      ],
+      "level": 8
+    },
+    {
+      "id": "disposability",
+      "name": {
+        "en": "Disposability",
+        "vi": "Tính dùng-xong-bỏ (disposability)"
+      },
+      "definition": "Processes can be started or stopped at a moment's notice, which requires fast startup (ideally a few seconds), graceful shutdown and robustness against sudden death; this enables elastic scaling, rapid deploys and robust production.",
+      "chapters": [
+        "10"
+      ],
+      "level": 9
+    },
+    {
+      "id": "graceful-shutdown",
+      "name": {
+        "en": "Graceful shutdown",
+        "vi": "Tắt êm (graceful shutdown)"
+      },
+      "definition": "On SIGTERM from the process manager, a web process stops listening and lets current requests finish, and a worker returns its current job to the queue or releases its lock.",
+      "chapters": [
+        "10"
+      ],
+      "level": 10
+    },
+    {
+      "id": "reentrant-job",
+      "name": {
+        "en": "Reentrant job",
+        "vi": "Job có thể chạy lại (reentrant job)"
+      },
+      "definition": "A job that can safely be returned to the queue and run again, typically by wrapping its results in a transaction or making the operation idempotent.",
+      "chapters": [
+        "10"
+      ],
+      "level": 11
+    },
+    {
+      "id": "crash-only-design",
+      "name": {
+        "en": "Crash-only design",
+        "vi": "Thiết kế crash-only (crash-only design)"
+      },
+      "definition": "The logical conclusion of disposability: the app is built to survive non-graceful termination (sudden death), for example with a queueing backend that returns jobs when clients disconnect or time out.",
+      "chapters": [
+        "10"
+      ],
+      "level": 12
+    },
+    {
+      "id": "dev-prod-gap",
+      "name": {
+        "en": "Dev/prod gaps (time, personnel, tools)",
+        "vi": "Các khoảng cách dev/prod (thời gian, con người, công cụ)"
+      },
+      "definition": "The three ways development and production traditionally diverge: the time gap (days to months before code ships), the personnel gap (developers write, ops engineers deploy) and the tools gap (different stacks in dev and prod).",
+      "chapters": [
+        "11"
+      ],
+      "level": 2
+    },
+    {
+      "id": "dev-prod-parity",
+      "name": {
+        "en": "Dev/prod parity",
+        "vi": "Tương đồng dev/prod (dev/prod parity)"
+      },
+      "definition": "Keeping development, staging and production as similar as possible by keeping the time, personnel and tools gaps small, including using the same type and version of each backing service in every deploy.",
+      "chapters": [
+        "01",
+        "11"
+      ],
+      "level": 3
+    },
+    {
+      "id": "continuous-deployment",
+      "name": {
+        "en": "Continuous deployment",
+        "vi": "Triển khai liên tục (continuous deployment)"
+      },
+      "definition": "Deploying code to production hours or minutes after it is written, which twelve-factor apps are designed for by keeping dev and prod close.",
+      "chapters": [
+        "01",
+        "11"
+      ],
+      "level": 4
+    },
+    {
+      "id": "backing-service-adapter",
+      "name": {
+        "en": "Backing service adapter",
+        "vi": "Adapter cho backing service"
+      },
+      "definition": "A library layer that abstracts over different backing service types (e.g. ActiveRecord over MySQL, PostgreSQL, SQLite); useful for porting, but not a justification for using different services in different environments.",
+      "chapters": [
+        "11"
+      ],
+      "level": 1
+    },
+    {
+      "id": "log-stream",
+      "name": {
+        "en": "Logs as event streams",
+        "vi": "Log là luồng sự kiện (log stream)"
+      },
+      "definition": "Logs are the aggregated, time-ordered stream of events collected from the output streams of all running processes and backing services; a logfile is only one output format.",
+      "chapters": [
+        "12"
+      ],
+      "level": 8
+    },
+    {
+      "id": "stdout-logging",
+      "name": {
+        "en": "Logging to stdout",
+        "vi": "Ghi log ra stdout"
+      },
+      "definition": "Each process writes its event stream, unbuffered, to stdout and never concerns itself with routing or storing its output or managing logfiles.",
+      "chapters": [
+        "12"
+      ],
+      "level": 9
+    },
+    {
+      "id": "log-routing",
+      "name": {
+        "en": "Log routing and analysis",
+        "vi": "Định tuyến và phân tích log (log routing)"
+      },
+      "definition": "The execution environment captures and collates every process's stream and routes it to destinations such as files, realtime tail or indexing systems (e.g. Splunk, Hadoop/Hive) for searching, trend graphing and alerting.",
+      "chapters": [
+        "12"
+      ],
+      "level": 10
+    },
+    {
+      "id": "admin-process",
+      "name": {
+        "en": "Admin process (one-off process)",
+        "vi": "Process quản trị chạy một lần (admin process)"
+      },
+      "definition": "One-off admin tasks such as database migrations, REPL consoles and one-time scripts run as processes in an environment identical to the long-running processes: against a release, with the same codebase, config and dependency isolation, and admin code ships with app code.",
+      "chapters": [
+        "13"
+      ],
+      "level": 9
+    }
+  ],
+  "edges": [
+    {
+      "from": "codebase",
+      "to": "deploy",
+      "type": "prerequisite"
+    },
+    {
+      "from": "codebase",
+      "to": "dependency-declaration",
+      "type": "prerequisite"
+    },
+    {
+      "from": "implicit-dependency",
+      "to": "dependency-declaration",
+      "type": "prerequisite"
+    },
+    {
+      "from": "dependency-declaration",
+      "to": "dependency-isolation",
+      "type": "prerequisite"
+    },
+    {
+      "from": "deploy",
+      "to": "config",
+      "type": "prerequisite"
+    },
+    {
+      "from": "config",
+      "to": "config-code-separation",
+      "type": "prerequisite"
+    },
+    {
+      "from": "codebase",
+      "to": "config-code-separation",
+      "type": "prerequisite"
+    },
+    {
+      "from": "config",
+      "to": "environment-variable",
+      "type": "prerequisite"
+    },
+    {
+      "from": "config",
+      "to": "config-grouping",
+      "type": "prerequisite"
+    },
+    {
+      "from": "backing-service",
+      "to": "attached-resource",
+      "type": "prerequisite"
+    },
+    {
+      "from": "config",
+      "to": "attached-resource",
+      "type": "prerequisite"
+    },
+    {
+      "from": "dependency-declaration",
+      "to": "build-stage",
+      "type": "prerequisite"
+    },
+    {
+      "from": "build-stage",
+      "to": "release",
+      "type": "prerequisite"
+    },
+    {
+      "from": "config",
+      "to": "release",
+      "type": "prerequisite"
+    },
+    {
+      "from": "release",
+      "to": "run-stage",
+      "type": "prerequisite"
+    },
+    {
+      "from": "run-stage",
+      "to": "build-release-run-separation",
+      "type": "prerequisite"
+    },
+    {
+      "from": "release",
+      "to": "rollback",
+      "type": "prerequisite"
+    },
+    {
+      "from": "run-stage",
+      "to": "process",
+      "type": "prerequisite"
+    },
+    {
+      "from": "process",
+      "to": "stateless-process",
+      "type": "prerequisite"
+    },
+    {
+      "from": "backing-service",
+      "to": "stateless-process",
+      "type": "prerequisite"
+    },
+    {
+      "from": "stateless-process",
+      "to": "sticky-session",
+      "type": "prerequisite"
+    },
+    {
+      "from": "dependency-declaration",
+      "to": "port-binding",
+      "type": "prerequisite"
+    },
+    {
+      "from": "process",
+      "to": "port-binding",
+      "type": "prerequisite"
+    },
+    {
+      "from": "port-binding",
+      "to": "routing-layer",
+      "type": "prerequisite"
+    },
+    {
+      "from": "stateless-process",
+      "to": "process-model",
+      "type": "prerequisite"
+    },
+    {
+      "from": "process-model",
+      "to": "process-type",
+      "type": "prerequisite"
+    },
+    {
+      "from": "process-model",
+      "to": "horizontal-scaling",
+      "type": "prerequisite"
+    },
+    {
+      "from": "process-model",
+      "to": "process-manager",
+      "type": "prerequisite"
+    },
+    {
+      "from": "stateless-process",
+      "to": "disposability",
+      "type": "prerequisite"
+    },
+    {
+      "from": "process-manager",
+      "to": "disposability",
+      "type": "prerequisite"
+    },
+    {
+      "from": "disposability",
+      "to": "graceful-shutdown",
+      "type": "prerequisite"
+    },
+    {
+      "from": "process-type",
+      "to": "graceful-shutdown",
+      "type": "prerequisite"
+    },
+    {
+      "from": "graceful-shutdown",
+      "to": "reentrant-job",
+      "type": "prerequisite"
+    },
+    {
+      "from": "reentrant-job",
+      "to": "crash-only-design",
+      "type": "prerequisite"
+    },
+    {
+      "from": "deploy",
+      "to": "dev-prod-gap",
+      "type": "prerequisite"
+    },
+    {
+      "from": "dev-prod-gap",
+      "to": "dev-prod-parity",
+      "type": "prerequisite"
+    },
+    {
+      "from": "backing-service",
+      "to": "dev-prod-parity",
+      "type": "prerequisite"
+    },
+    {
+      "from": "dev-prod-parity",
+      "to": "continuous-deployment",
+      "type": "prerequisite"
+    },
+    {
+      "from": "backing-service",
+      "to": "backing-service-adapter",
+      "type": "prerequisite"
+    },
+    {
+      "from": "process-model",
+      "to": "log-stream",
+      "type": "prerequisite"
+    },
+    {
+      "from": "log-stream",
+      "to": "stdout-logging",
+      "type": "prerequisite"
+    },
+    {
+      "from": "stdout-logging",
+      "to": "log-routing",
+      "type": "prerequisite"
+    },
+    {
+      "from": "process-type",
+      "to": "admin-process",
+      "type": "prerequisite"
+    },
+    {
+      "from": "release",
+      "to": "admin-process",
+      "type": "prerequisite"
+    },
+    {
+      "from": "dependency-isolation",
+      "to": "admin-process",
+      "type": "prerequisite"
+    },
+    {
+      "from": "codebase",
+      "to": "twelve-factor-methodology",
+      "type": "part_of",
+      "note": "Factor I"
+    },
+    {
+      "from": "dependency-declaration",
+      "to": "twelve-factor-methodology",
+      "type": "part_of",
+      "note": "Factor II"
+    },
+    {
+      "from": "config-code-separation",
+      "to": "twelve-factor-methodology",
+      "type": "part_of",
+      "note": "Factor III"
+    },
+    {
+      "from": "attached-resource",
+      "to": "twelve-factor-methodology",
+      "type": "part_of",
+      "note": "Factor IV"
+    },
+    {
+      "from": "build-release-run-separation",
+      "to": "twelve-factor-methodology",
+      "type": "part_of",
+      "note": "Factor V"
+    },
+    {
+      "from": "stateless-process",
+      "to": "twelve-factor-methodology",
+      "type": "part_of",
+      "note": "Factor VI"
+    },
+    {
+      "from": "port-binding",
+      "to": "twelve-factor-methodology",
+      "type": "part_of",
+      "note": "Factor VII"
+    },
+    {
+      "from": "process-model",
+      "to": "twelve-factor-methodology",
+      "type": "part_of",
+      "note": "Factor VIII"
+    },
+    {
+      "from": "disposability",
+      "to": "twelve-factor-methodology",
+      "type": "part_of",
+      "note": "Factor IX"
+    },
+    {
+      "from": "dev-prod-parity",
+      "to": "twelve-factor-methodology",
+      "type": "part_of",
+      "note": "Factor X"
+    },
+    {
+      "from": "log-stream",
+      "to": "twelve-factor-methodology",
+      "type": "part_of",
+      "note": "Factor XI"
+    },
+    {
+      "from": "admin-process",
+      "to": "twelve-factor-methodology",
+      "type": "part_of",
+      "note": "Factor XII"
+    },
+    {
+      "from": "dependency-isolation",
+      "to": "dependency-declaration",
+      "type": "part_of",
+      "note": "Factor II requires both together"
+    },
+    {
+      "from": "environment-variable",
+      "to": "config-code-separation",
+      "type": "part_of",
+      "note": "env vars are how config is kept out of code"
+    },
+    {
+      "from": "build-stage",
+      "to": "build-release-run-separation",
+      "type": "part_of"
+    },
+    {
+      "from": "release",
+      "to": "build-release-run-separation",
+      "type": "part_of"
+    },
+    {
+      "from": "run-stage",
+      "to": "build-release-run-separation",
+      "type": "part_of"
+    },
+    {
+      "from": "routing-layer",
+      "to": "port-binding",
+      "type": "part_of"
+    },
+    {
+      "from": "process-type",
+      "to": "process-model",
+      "type": "part_of"
+    },
+    {
+      "from": "graceful-shutdown",
+      "to": "disposability",
+      "type": "part_of"
+    },
+    {
+      "from": "crash-only-design",
+      "to": "disposability",
+      "type": "part_of"
+    },
+    {
+      "from": "stdout-logging",
+      "to": "log-stream",
+      "type": "part_of"
+    },
+    {
+      "from": "log-routing",
+      "to": "log-stream",
+      "type": "part_of"
+    },
+    {
+      "from": "dev-prod-gap",
+      "to": "dev-prod-parity",
+      "type": "part_of"
+    },
+    {
+      "from": "dependency-declaration",
+      "to": "implicit-dependency",
+      "type": "contrasts",
+      "note": "explicit manifest vs. assumed system packages"
+    },
+    {
+      "from": "environment-variable",
+      "to": "config-grouping",
+      "type": "contrasts",
+      "note": "orthogonal per-deploy controls vs. named environment groups"
+    },
+    {
+      "from": "stateless-process",
+      "to": "sticky-session",
+      "type": "contrasts",
+      "note": "session state in a datastore vs. in process memory"
+    },
+    {
+      "from": "dev-prod-parity",
+      "to": "backing-service-adapter",
+      "type": "contrasts",
+      "note": "adapters do not justify different services per environment"
+    },
+    {
+      "from": "dependency-isolation",
+      "to": "portability",
+      "type": "applies_to"
+    },
+    {
+      "from": "environment-variable",
+      "to": "portability",
+      "type": "applies_to",
+      "note": "language- and OS-agnostic"
+    },
+    {
+      "from": "port-binding",
+      "to": "portability",
+      "type": "applies_to",
+      "note": "the app's contract with the execution environment"
+    },
+    {
+      "from": "stateless-process",
+      "to": "horizontal-scaling",
+      "type": "applies_to",
+      "note": "share-nothing makes scaling out simple"
+    },
+    {
+      "from": "disposability",
+      "to": "horizontal-scaling",
+      "type": "applies_to",
+      "note": "elastic scaling"
+    },
+    {
+      "from": "attached-resource",
+      "to": "backing-service",
+      "type": "applies_to"
+    },
+    {
+      "from": "reentrant-job",
+      "to": "process-type",
+      "type": "applies_to",
+      "note": "worker processes"
+    },
+    {
+      "from": "admin-process",
+      "to": "backing-service",
+      "type": "applies_to",
+      "note": "e.g. database migrations"
+    },
+    {
+      "from": "continuous-deployment",
+      "to": "twelve-factor-methodology",
+      "type": "applies_to",
+      "note": "goal stated in the introduction"
+    },
+    {
+      "from": "port-binding",
+      "to": "backing-service",
+      "type": "applies_to",
+      "note": "one app can become another app's backing service"
+    }
+  ]
+}

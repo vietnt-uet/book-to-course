@@ -1,0 +1,247 @@
+{
+  "chapter": "12",
+  "title": "XI. Logs",
+  "summary": "Factor XI: treat logs as event streams. Logs are the aggregated, time-ordered stream of events from all processes and backing services; a logfile is only an output format. A twelve-factor app never concerns itself with routing or storing its output: each process writes its event stream, unbuffered, to stdout. The execution environment captures, collates and routes streams to destinations such as files, realtime tail, or indexing systems like Splunk or Hadoop/Hive for search, trend graphing and alerting.",
+  "key_ideas": [
+    {
+      "idea": "Logs provide visibility into a running app; writing them to a logfile on disk is only an output format.",
+      "source": {
+        "chapter": "12",
+        "excerpt": "but this is only an output format."
+      }
+    },
+    {
+      "idea": "Logs are a continuous, time-ordered stream of events aggregated from all processes and backing services, typically one event per line, with no fixed beginning or end.",
+      "source": {
+        "chapter": "12",
+        "excerpt": "Logs have no fixed beginning or end, but flow continuously as long as the app is operating."
+      }
+    },
+    {
+      "idea": "The app never concerns itself with routing or storage of its output stream; each process writes its event stream unbuffered to stdout.",
+      "source": {
+        "chapter": "12",
+        "excerpt": "Instead, each running process writes its event stream, unbuffered, to `stdout`."
+      }
+    },
+    {
+      "idea": "In staging/production the execution environment captures, collates and routes the streams; destinations are not visible to or configurable by the app.",
+      "source": {
+        "chapter": "12",
+        "excerpt": "These archival destinations are not visible to or configurable by the app, and instead are completely managed by the execution environment."
+      }
+    },
+    {
+      "idea": "Routing streams into log indexing/analysis systems enables finding past events, graphing trends and active alerting.",
+      "source": {
+        "chapter": "12",
+        "excerpt": "These systems allow for great power and flexibility for introspecting an app's behavior over time"
+      }
+    }
+  ],
+  "concepts": [
+    {
+      "id": "log-stream",
+      "name": {
+        "en": "Log as event stream",
+        "vi": "Log dạng luồng sự kiện (log stream)"
+      },
+      "definition": "Logs viewed as the aggregated, time-ordered stream of events collected from the output streams of all running processes and backing services, flowing continuously while the app runs.",
+      "prerequisites": [
+        "process-model",
+        "backing-service"
+      ],
+      "source": {
+        "chapter": "12",
+        "excerpt": "Logs are the [stream](https://adam.herokuapp.com/past/2011/4/1/logs_are_streams_not_files/) of aggregated, time-ordered events"
+      }
+    },
+    {
+      "id": "stdout-logging",
+      "name": {
+        "en": "Logging to stdout",
+        "vi": "Ghi log ra stdout"
+      },
+      "definition": "Each running process writes its event stream, unbuffered, to stdout instead of writing to or managing logfiles; in development the developer watches it in the terminal foreground.",
+      "prerequisites": [
+        "log-stream"
+      ],
+      "source": {
+        "chapter": "12",
+        "excerpt": "It should not attempt to write to or manage logfiles."
+      }
+    },
+    {
+      "id": "log-routing",
+      "name": {
+        "en": "Log routing",
+        "vi": "Định tuyến log (log routing)"
+      },
+      "definition": "The execution environment capturing each process's stream, collating it with all other streams of the app, and routing it to one or more destinations for viewing and archival, using log routers such as Logplex or Fluentd.",
+      "prerequisites": [
+        "stdout-logging"
+      ],
+      "source": {
+        "chapter": "12",
+        "excerpt": "collated together with all other streams from the app, and routed to one or more final destinations for viewing and long-term archival."
+      }
+    },
+    {
+      "id": "log-analysis",
+      "name": {
+        "en": "Log indexing and analysis",
+        "vi": "Phân tích và đánh chỉ mục log (log analysis)"
+      },
+      "definition": "Sending the event stream to a log indexing/analysis or data warehousing system to find past events, graph trends at scale, and alert on user-defined heuristics.",
+      "prerequisites": [
+        "log-routing"
+      ],
+      "source": {
+        "chapter": "12",
+        "excerpt": "the stream can be sent to a log indexing and analysis system"
+      }
+    }
+  ],
+  "models_frameworks": [
+    {
+      "text": "Separation of responsibilities: the app emits events to stdout; the execution environment captures, collates, routes and archives them.",
+      "concepts": [
+        "stdout-logging",
+        "log-routing"
+      ],
+      "source": {
+        "chapter": "12",
+        "excerpt": "A twelve-factor app never concerns itself with routing or storage of its output stream."
+      }
+    },
+    {
+      "text": "Three uses of log analysis systems: finding specific past events, large-scale trend graphing, and active alerting on user-defined heuristics.",
+      "concepts": [
+        "log-analysis"
+      ],
+      "source": {
+        "chapter": "12",
+        "excerpt": "Finding specific events in the past."
+      }
+    }
+  ],
+  "examples": [
+    {
+      "text": "Open-source log routers: Logplex and Fluentd.",
+      "concepts": [
+        "log-routing"
+      ],
+      "source": {
+        "chapter": "12",
+        "excerpt": "Open-source log routers (such as"
+      }
+    },
+    {
+      "text": "Destinations: a file, realtime tail in a terminal, Splunk for indexing and analysis, or Hadoop/Hive for data warehousing.",
+      "concepts": [
+        "log-routing",
+        "log-analysis"
+      ],
+      "source": {
+        "chapter": "12",
+        "excerpt": "The event stream for an app can be routed to a file, or watched via realtime tail in a terminal."
+      }
+    },
+    {
+      "text": "Trend example: requests per minute; alert example: errors per minute exceeding a threshold.",
+      "concepts": [
+        "log-analysis"
+      ],
+      "source": {
+        "chapter": "12",
+        "excerpt": "such as an alert when the quantity of errors per minute exceeds a certain threshold"
+      }
+    },
+    {
+      "text": "In local development the developer views the stream in the foreground of their terminal.",
+      "concepts": [
+        "stdout-logging"
+      ],
+      "source": {
+        "chapter": "12",
+        "excerpt": "During local development, the developer will view this stream in the foreground of their terminal to observe the app's behavior."
+      }
+    }
+  ],
+  "quotes": [
+    {
+      "text": "Treat logs as event streams",
+      "concepts": [
+        "log-stream"
+      ],
+      "source": {
+        "chapter": "12",
+        "excerpt": "Treat logs as event streams"
+      }
+    },
+    {
+      "text": "A twelve-factor app never concerns itself with routing or storage of its output stream.",
+      "concepts": [
+        "stdout-logging"
+      ],
+      "source": {
+        "chapter": "12",
+        "excerpt": "A twelve-factor app never concerns itself with routing or storage of its output stream."
+      }
+    }
+  ],
+  "misconceptions": [
+    {
+      "text": "Thinking of logs as files: a logfile is only an output format.",
+      "concepts": [
+        "log-stream"
+      ],
+      "source": {
+        "chapter": "12",
+        "excerpt": "they are commonly written to a file on disk (a \"logfile\"); but this is only an output format."
+      }
+    },
+    {
+      "text": "Having the app write to or manage its own logfiles, or decide log routing and storage.",
+      "concepts": [
+        "stdout-logging"
+      ],
+      "source": {
+        "chapter": "12",
+        "excerpt": "It should not attempt to write to or manage logfiles."
+      }
+    }
+  ],
+  "actionable_practices": [
+    {
+      "text": "Write each process's event stream unbuffered to stdout, one event per line.",
+      "concepts": [
+        "stdout-logging"
+      ],
+      "source": {
+        "chapter": "12",
+        "excerpt": "each running process writes its event stream, unbuffered, to `stdout`"
+      }
+    },
+    {
+      "text": "Let the execution environment (e.g. Logplex, Fluentd) capture, collate and route logs to archival destinations.",
+      "concepts": [
+        "log-routing"
+      ],
+      "source": {
+        "chapter": "12",
+        "excerpt": "each process' stream will be captured by the execution environment"
+      }
+    },
+    {
+      "text": "Send the stream to an indexing/analysis system (e.g. Splunk) to search past events, graph trends and set alerts.",
+      "concepts": [
+        "log-analysis"
+      ],
+      "source": {
+        "chapter": "12",
+        "excerpt": "Most significantly, the stream can be sent to a log indexing and analysis system"
+      }
+    }
+  ]
+}

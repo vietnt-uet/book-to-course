@@ -1,0 +1,273 @@
+{
+  "chapter": "09",
+  "title": "VIII. Concurrency",
+  "summary": "Factor VIII: scale out via the process model. Processes are first-class citizens: each type of work is assigned to a process type (e.g. web, worker), and concurrency grows by adding more processes across machines rather than only growing one VM. The set of process types and counts is the process formation. Processes never daemonize or write PID files; an OS or platform process manager handles output streams, crashes, restarts and shutdowns.",
+  "key_ideas": [
+    {
+      "idea": "In the twelve-factor app, processes are a first-class citizen, modeled on the unix process model for service daemons.",
+      "source": {
+        "chapter": "09",
+        "excerpt": "Processes in the twelve-factor app take strong cues from"
+      }
+    },
+    {
+      "idea": "Diverse workloads are handled by assigning each type of work to a process type, such as a web process for HTTP requests and a worker process for background tasks.",
+      "source": {
+        "chapter": "09",
+        "excerpt": "HTTP requests may be handled by a web process, and long-running background tasks handled by a worker process."
+      }
+    },
+    {
+      "idea": "Internal multiplexing (threads, async/evented) is allowed, but a single VM can only grow so large, so the app must span multiple processes on multiple machines.",
+      "source": {
+        "chapter": "09",
+        "excerpt": "But an individual VM can only grow so large (vertical scale), so the application must also be able to span multiple processes running on multiple physical machines."
+      }
+    },
+    {
+      "idea": "Because processes are share-nothing and horizontally partitionable, adding concurrency is simple and reliable.",
+      "source": {
+        "chapter": "09",
+        "excerpt": "means that adding more concurrency is a simple and reliable operation."
+      }
+    },
+    {
+      "idea": "Processes should not daemonize or write PID files; the process manager handles output streams, crashes, restarts and shutdowns.",
+      "source": {
+        "chapter": "09",
+        "excerpt": "respond to crashed processes, and handle user-initiated restarts and shutdowns."
+      }
+    }
+  ],
+  "concepts": [
+    {
+      "id": "process-model",
+      "name": {
+        "en": "Process model",
+        "vi": "Mô hình process (process model)"
+      },
+      "definition": "Architecting the app as processes that are first-class citizens, following the unix process model for service daemons, so that scale is expressed as running processes.",
+      "prerequisites": [
+        "stateless-process"
+      ],
+      "source": {
+        "chapter": "09",
+        "excerpt": "the developer can architect their app to handle diverse workloads by assigning each type of work to a *process type*"
+      }
+    },
+    {
+      "id": "process-type",
+      "name": {
+        "en": "Process type",
+        "vi": "Loại process (process type)"
+      },
+      "definition": "A category of work handled by its own kind of process, e.g. a web process for HTTP requests and a worker process for long-running background tasks.",
+      "prerequisites": [
+        "process-model"
+      ],
+      "source": {
+        "chapter": "09",
+        "excerpt": "HTTP requests may be handled by a web process, and long-running background tasks handled by a worker process."
+      }
+    },
+    {
+      "id": "process-formation",
+      "name": {
+        "en": "Process formation",
+        "vi": "Cơ cấu process (process formation)"
+      },
+      "definition": "The array of process types and the number of processes of each type running for the app.",
+      "prerequisites": [
+        "process-type"
+      ],
+      "source": {
+        "chapter": "09",
+        "excerpt": "The array of process types and number of processes of each type is known as the *process formation*."
+      }
+    },
+    {
+      "id": "horizontal-scaling",
+      "name": {
+        "en": "Horizontal scaling (scale out)",
+        "vi": "Mở rộng theo chiều ngang (scale out)"
+      },
+      "definition": "Adding concurrency by running more processes, potentially across multiple physical machines, rather than growing a single VM (vertical scale); made simple by share-nothing processes.",
+      "prerequisites": [
+        "process-model",
+        "stateless-process"
+      ],
+      "source": {
+        "chapter": "09",
+        "excerpt": "The process model truly shines when it comes time to scale out."
+      }
+    },
+    {
+      "id": "process-manager",
+      "name": {
+        "en": "Process manager",
+        "vi": "Trình quản lý process (process manager)"
+      },
+      "definition": "The operating system's or platform's process manager (e.g. systemd, a cloud platform's distributed manager, Foreman in development) that manages output streams, responds to crashes and handles restarts and shutdowns, instead of the app daemonizing itself.",
+      "prerequisites": [
+        "process-model"
+      ],
+      "source": {
+        "chapter": "09",
+        "excerpt": "rely on the operating system's process manager"
+      }
+    }
+  ],
+  "models_frameworks": [
+    {
+      "text": "Two axes of scaling: scale is expressed as the number of running processes, workload diversity is expressed as process types.",
+      "concepts": [
+        "process-type",
+        "process-formation",
+        "horizontal-scaling"
+      ],
+      "source": {
+        "chapter": "09",
+        "excerpt": "Scale is expressed as running processes, workload diversity is expressed as process types."
+      }
+    },
+    {
+      "text": "Vertical scale (growing one VM, with internal threads or async multiplexing) versus scaling out across multiple processes on multiple machines; twelve-factor requires the latter to be possible.",
+      "concepts": [
+        "horizontal-scaling"
+      ],
+      "source": {
+        "chapter": "09",
+        "excerpt": "an individual VM can only grow so large (vertical scale)"
+      }
+    }
+  ],
+  "examples": [
+    {
+      "text": "PHP processes run as child processes of Apache, started on demand according to request volume.",
+      "concepts": [
+        "process-model"
+      ],
+      "source": {
+        "chapter": "09",
+        "excerpt": "PHP processes run as child processes of Apache, started on demand as needed by request volume."
+      }
+    },
+    {
+      "text": "Java's JVM runs one massive uberprocess reserving large CPU and memory on startup, managing concurrency internally via threads.",
+      "concepts": [
+        "process-model"
+      ],
+      "source": {
+        "chapter": "09",
+        "excerpt": "with the JVM providing one massive uberprocess that reserves a large block of system resources (CPU and memory) on startup"
+      }
+    },
+    {
+      "text": "Internal multiplexing via async/evented tools such as EventMachine, Twisted or Node.js is still permitted within a process.",
+      "concepts": [
+        "process-model"
+      ],
+      "source": {
+        "chapter": "09",
+        "excerpt": "This does not exclude individual processes from handling their own internal multiplexing"
+      }
+    },
+    {
+      "text": "Process managers named: systemd, a distributed process manager on a cloud platform, or Foreman in development.",
+      "concepts": [
+        "process-manager"
+      ],
+      "source": {
+        "chapter": "09",
+        "excerpt": "a distributed process manager on a cloud platform"
+      }
+    }
+  ],
+  "quotes": [
+    {
+      "text": "In the twelve-factor app, processes are a first class citizen.",
+      "concepts": [
+        "process-model"
+      ],
+      "source": {
+        "chapter": "09",
+        "excerpt": "In the twelve-factor app, processes are a first class citizen."
+      }
+    },
+    {
+      "text": "The process model truly shines when it comes time to scale out.",
+      "concepts": [
+        "horizontal-scaling"
+      ],
+      "source": {
+        "chapter": "09",
+        "excerpt": "The process model truly shines when it comes time to scale out."
+      }
+    }
+  ],
+  "misconceptions": [
+    {
+      "text": "Relying only on vertical scaling of a single large VM/uberprocess: an individual VM can only grow so large.",
+      "concepts": [
+        "horizontal-scaling"
+      ],
+      "source": {
+        "chapter": "09",
+        "excerpt": "an individual VM can only grow so large (vertical scale)"
+      }
+    },
+    {
+      "text": "Having app processes daemonize or write PID files instead of letting the process manager supervise them.",
+      "concepts": [
+        "process-manager"
+      ],
+      "source": {
+        "chapter": "09",
+        "excerpt": "should never daemonize"
+      }
+    },
+    {
+      "text": "Treating running processes as an invisible implementation detail (as in Apache/PHP or the JVM model) rather than as a first-class architectural unit.",
+      "concepts": [
+        "process-model"
+      ],
+      "source": {
+        "chapter": "09",
+        "excerpt": "the running process(es) are only minimally visible to the developers of the app."
+      }
+    }
+  ],
+  "actionable_practices": [
+    {
+      "text": "Assign each type of work to its own process type (e.g. web for HTTP, worker for background jobs).",
+      "concepts": [
+        "process-type"
+      ],
+      "source": {
+        "chapter": "09",
+        "excerpt": "assigning each type of work to a *process type*"
+      }
+    },
+    {
+      "text": "Scale by adjusting the process formation: add more processes of a type rather than enlarging one process.",
+      "concepts": [
+        "process-formation",
+        "horizontal-scaling"
+      ],
+      "source": {
+        "chapter": "09",
+        "excerpt": "adding more concurrency is a simple and reliable operation"
+      }
+    },
+    {
+      "text": "Run processes in the foreground and let systemd, the platform, or Foreman manage output streams, crashes, restarts and shutdowns.",
+      "concepts": [
+        "process-manager"
+      ],
+      "source": {
+        "chapter": "09",
+        "excerpt": "or a tool like"
+      }
+    }
+  ]
+}

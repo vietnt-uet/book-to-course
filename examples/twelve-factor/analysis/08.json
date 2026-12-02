@@ -1,0 +1,276 @@
+{
+  "chapter": "08",
+  "title": "VII. Port binding",
+  "summary": "Factor VII: export services via port binding. Instead of relying on runtime injection of a webserver container (Apache HTTPD, Tomcat), a twelve-factor app is completely self-contained: it bundles a webserver library via dependency declaration and exports HTTP by binding to a port. Locally it is reached at e.g. localhost:5000; in deployment a routing layer forwards public traffic. Any server protocol can be exported this way, so one app can be another's backing service.",
+  "key_ideas": [
+    {
+      "idea": "Web apps are sometimes executed inside a webserver container, such as PHP in Apache HTTPD or Java in Tomcat; the twelve-factor app does not rely on this.",
+      "source": {
+        "chapter": "08",
+        "excerpt": "Web apps are sometimes executed inside a webserver container."
+      }
+    },
+    {
+      "idea": "The twelve-factor app is completely self-contained and exports HTTP as a service by binding to a port and listening for requests on it.",
+      "source": {
+        "chapter": "08",
+        "excerpt": "The web app **exports HTTP as a service by binding to a port**, and listening to requests coming in on that port."
+      }
+    },
+    {
+      "idea": "Locally the developer visits a URL like http://localhost:5000/; in deployment a routing layer routes requests from a public hostname to the port-bound web processes.",
+      "source": {
+        "chapter": "08",
+        "excerpt": "In deployment, a routing layer handles routing requests from a public-facing hostname to the port-bound web processes."
+      }
+    },
+    {
+      "idea": "Port binding is implemented by declaring a webserver library as a dependency, entirely in user space; the contract with the execution environment is binding to a port.",
+      "source": {
+        "chapter": "08",
+        "excerpt": "The contract with the execution environment is binding to a port to serve requests."
+      }
+    },
+    {
+      "idea": "Port binding is not limited to HTTP and lets one app become a backing service for another via a URL in the consumer's config.",
+      "source": {
+        "chapter": "08",
+        "excerpt": "HTTP is not the only service that can be exported by port binding."
+      }
+    }
+  ],
+  "concepts": [
+    {
+      "id": "webserver-container",
+      "name": {
+        "en": "Webserver container",
+        "vi": "Webserver container (container máy chủ web)"
+      },
+      "definition": "A webserver into which the app is injected at runtime to create a web-facing service, e.g. a PHP module inside Apache HTTPD or a Java app inside Tomcat; the approach twelve-factor does not rely on.",
+      "prerequisites": [],
+      "source": {
+        "chapter": "08",
+        "excerpt": "For example, PHP apps might run as a module inside [Apache HTTPD](http://httpd.apache.org/), or Java apps might run inside [Tomcat](http://tomcat.apache.org/)."
+      }
+    },
+    {
+      "id": "self-contained-app",
+      "name": {
+        "en": "Self-contained app",
+        "vi": "Ứng dụng tự chứa (self-contained app)"
+      },
+      "definition": "An app that does not rely on runtime injection of a webserver into the execution environment; it includes its own webserver library and serves requests itself.",
+      "prerequisites": [
+        "dependency-declaration"
+      ],
+      "source": {
+        "chapter": "08",
+        "excerpt": "**The twelve-factor app is completely self-contained**"
+      }
+    },
+    {
+      "id": "port-binding",
+      "name": {
+        "en": "Port binding",
+        "vi": "Port binding (gắn cổng)"
+      },
+      "definition": "Exporting a service by having the app's process bind to a port and listen for incoming requests on it; this is the app's contract with the execution environment.",
+      "prerequisites": [
+        "self-contained-app",
+        "process"
+      ],
+      "source": {
+        "chapter": "08",
+        "excerpt": "The web app **exports HTTP as a service by binding to a port**"
+      }
+    },
+    {
+      "id": "routing-layer",
+      "name": {
+        "en": "Routing layer",
+        "vi": "Routing layer (tầng định tuyến)"
+      },
+      "definition": "The deployment component that routes requests from a public-facing hostname to the port-bound web processes.",
+      "prerequisites": [
+        "port-binding"
+      ],
+      "source": {
+        "chapter": "08",
+        "excerpt": "a routing layer handles routing requests from a public-facing hostname to the port-bound web processes."
+      }
+    },
+    {
+      "id": "user-space",
+      "name": {
+        "en": "User space",
+        "vi": "User space (trong chính code của app)"
+      },
+      "definition": "Within the app's own code; port binding via an embedded webserver library happens entirely here rather than in the execution environment.",
+      "prerequisites": [],
+      "source": {
+        "chapter": "08",
+        "excerpt": "This happens entirely in *user space*, that is, within the app's code."
+      }
+    }
+  ],
+  "models_frameworks": [
+    {
+      "text": "Contract with the execution environment: the app binds to a port to serve requests; the webserver itself lives in user space via dependency declaration.",
+      "concepts": [
+        "port-binding",
+        "user-space",
+        "dependency-declaration"
+      ],
+      "source": {
+        "chapter": "08",
+        "excerpt": "The contract with the execution environment is binding to a port to serve requests."
+      }
+    },
+    {
+      "text": "Local vs deployed access: a local service URL (http://localhost:5000/) in development; a routing layer from a public hostname to port-bound processes in deployment.",
+      "concepts": [
+        "port-binding",
+        "routing-layer"
+      ],
+      "source": {
+        "chapter": "08",
+        "excerpt": "In a local development environment, the developer visits a service URL like `http://localhost:5000/` to access the service exported by their app."
+      }
+    }
+  ],
+  "examples": [
+    {
+      "text": "Webserver containers: PHP as a module inside Apache HTTPD, Java inside Tomcat.",
+      "concepts": [
+        "webserver-container"
+      ],
+      "source": {
+        "chapter": "08",
+        "excerpt": "For example, PHP apps might run as a module inside [Apache HTTPD](http://httpd.apache.org/)"
+      }
+    },
+    {
+      "text": "Embedded webserver libraries added via dependency declaration: Tornado (Python), Thin (Ruby), Jetty (Java/JVM).",
+      "concepts": [
+        "port-binding",
+        "dependency-declaration"
+      ],
+      "source": {
+        "chapter": "08",
+        "excerpt": "such as [Tornado](http://www.tornadoweb.org/) for Python, [Thin](http://code.macournoyer.com/thin/) for Ruby, or [Jetty](http://www.eclipse.org/jetty/) for Java"
+      }
+    },
+    {
+      "text": "Non-HTTP services exported by port binding: ejabberd (XMPP) and Redis (Redis protocol).",
+      "concepts": [
+        "port-binding"
+      ],
+      "source": {
+        "chapter": "08",
+        "excerpt": "Examples include [ejabberd](http://www.ejabberd.im/) (speaking [XMPP](http://xmpp.org/))"
+      }
+    },
+    {
+      "text": "Local development access at http://localhost:5000/.",
+      "concepts": [
+        "port-binding"
+      ],
+      "source": {
+        "chapter": "08",
+        "excerpt": "the developer visits a service URL like `http://localhost:5000/`"
+      }
+    },
+    {
+      "text": "One app becomes the backing service for another by providing its URL as a resource handle in the consuming app's config.",
+      "concepts": [
+        "port-binding",
+        "backing-service",
+        "resource-handle"
+      ],
+      "source": {
+        "chapter": "08",
+        "excerpt": "one app can become the [backing service](./backing-services) for another app"
+      }
+    }
+  ],
+  "quotes": [
+    {
+      "text": "The twelve-factor app is completely self-contained and does not rely on runtime injection of a webserver into the execution environment to create a web-facing service.",
+      "concepts": [
+        "self-contained-app"
+      ],
+      "source": {
+        "chapter": "08",
+        "excerpt": "**The twelve-factor app is completely self-contained** and does not rely on runtime injection of a webserver into the execution environment to create a web-facing service."
+      }
+    },
+    {
+      "text": "The contract with the execution environment is binding to a port to serve requests.",
+      "concepts": [
+        "port-binding"
+      ],
+      "source": {
+        "chapter": "08",
+        "excerpt": "The contract with the execution environment is binding to a port to serve requests."
+      }
+    }
+  ],
+  "misconceptions": [
+    {
+      "text": "Relying on runtime injection of a webserver (a webserver container) into the execution environment to make the app web-facing.",
+      "concepts": [
+        "webserver-container",
+        "self-contained-app"
+      ],
+      "source": {
+        "chapter": "08",
+        "excerpt": "does not rely on runtime injection of a webserver into the execution environment to create a web-facing service."
+      }
+    },
+    {
+      "text": "Assuming port binding is only for HTTP; nearly any kind of server software can be run via a process binding to a port.",
+      "concepts": [
+        "port-binding"
+      ],
+      "source": {
+        "chapter": "08",
+        "excerpt": "Nearly any kind of server software can be run via a process binding to a port and awaiting incoming requests."
+      }
+    }
+  ],
+  "actionable_practices": [
+    {
+      "text": "Add a webserver library to the app through dependency declaration so the app serves requests itself.",
+      "concepts": [
+        "dependency-declaration",
+        "port-binding"
+      ],
+      "source": {
+        "chapter": "08",
+        "excerpt": "This is typically implemented by using [dependency declaration](./dependencies) to add a webserver library to the app"
+      }
+    },
+    {
+      "text": "Have the web process bind to a port and listen for requests; use a routing layer in deployment to map a public hostname to it.",
+      "concepts": [
+        "port-binding",
+        "routing-layer"
+      ],
+      "source": {
+        "chapter": "08",
+        "excerpt": "listening to requests coming in on that port."
+      }
+    },
+    {
+      "text": "Expose an app as a backing service to another app by putting its URL as a resource handle in the consuming app's config.",
+      "concepts": [
+        "backing-service",
+        "config"
+      ],
+      "source": {
+        "chapter": "08",
+        "excerpt": "by providing the URL to the backing app as a resource handle in the [config](./config) for the consuming app."
+      }
+    }
+  ]
+}

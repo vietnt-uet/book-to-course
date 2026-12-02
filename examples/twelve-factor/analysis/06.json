@@ -1,0 +1,341 @@
+{
+  "chapter": "06",
+  "title": "V. Build, release, run",
+  "summary": "Factor V: strictly separate build and run stages. A codebase becomes a deploy through three stages: build (repo to executable bundle, with dependencies and compiled assets), release (build combined with the deploy's config) and run (launching processes against a release). Code cannot change at runtime; releases have unique IDs, are immutable and append-only, enabling rollback. The run stage should have minimal moving parts; the build stage may be complex.",
+  "key_ideas": [
+    {
+      "idea": "A codebase is transformed into a (non-development) deploy through three stages: build, release and run.",
+      "source": {
+        "chapter": "06",
+        "excerpt": "A [codebase](./codebase) is transformed into a (non-development) deploy through three stages:"
+      }
+    },
+    {
+      "idea": "The build, release and run stages are strictly separated; code cannot be changed at runtime because there is no way to propagate those changes back to the build stage.",
+      "source": {
+        "chapter": "06",
+        "excerpt": "**The twelve-factor app uses strict separation between the build, release, and run stages.**"
+      }
+    },
+    {
+      "idea": "Every release has a unique ID; releases form an append-only ledger and cannot be mutated, so any change creates a new release.",
+      "source": {
+        "chapter": "06",
+        "excerpt": "Releases are an append-only ledger and a release cannot be mutated once it is created.  Any change must create a new release."
+      }
+    },
+    {
+      "idea": "Deployment tools offer release management, most notably rollback to a previous release.",
+      "source": {
+        "chapter": "06",
+        "excerpt": "Deployment tools typically offer release management tools, most notably the ability to roll back to a previous release."
+      }
+    },
+    {
+      "idea": "Because runtime execution can happen automatically with no developer present, the run stage should have as few moving parts as possible, while the build stage can be more complex.",
+      "source": {
+        "chapter": "06",
+        "excerpt": "Therefore, the run stage should be kept to as few moving parts as possible"
+      }
+    }
+  ],
+  "concepts": [
+    {
+      "id": "build-stage",
+      "name": {
+        "en": "Build stage",
+        "vi": "Build stage (giai đoạn build)"
+      },
+      "definition": "A transform that converts a code repo, at a commit specified by the deployment process, into an executable bundle called a build, fetching vendored dependencies and compiling binaries and assets.",
+      "prerequisites": [
+        "codebase",
+        "dependency-declaration"
+      ],
+      "source": {
+        "chapter": "06",
+        "excerpt": "The *build stage* is a transform which converts a code repo into an executable bundle known as a *build*."
+      }
+    },
+    {
+      "id": "build",
+      "name": {
+        "en": "Build",
+        "vi": "Build (bản build)"
+      },
+      "definition": "The executable bundle produced by the build stage from a specific commit of the codebase.",
+      "prerequisites": [
+        "build-stage"
+      ],
+      "source": {
+        "chapter": "06",
+        "excerpt": "converts a code repo into an executable bundle known as a *build*."
+      }
+    },
+    {
+      "id": "release-stage",
+      "name": {
+        "en": "Release stage",
+        "vi": "Release stage (giai đoạn release)"
+      },
+      "definition": "The stage that takes a build and combines it with the deploy's current config, producing a release ready for immediate execution.",
+      "prerequisites": [
+        "build",
+        "config"
+      ],
+      "source": {
+        "chapter": "06",
+        "excerpt": "The *release stage* takes the build produced by the build stage and combines it with the deploy's current [config](./config)."
+      }
+    },
+    {
+      "id": "release",
+      "name": {
+        "en": "Release",
+        "vi": "Release (bản phát hành)"
+      },
+      "definition": "The combination of a build and a deploy's config, ready for immediate execution; it has a unique release ID, is immutable, and belongs to an append-only ledger of releases.",
+      "prerequisites": [
+        "build",
+        "config"
+      ],
+      "source": {
+        "chapter": "06",
+        "excerpt": "The resulting *release* contains both the build and the config and is ready for immediate execution in the execution environment."
+      }
+    },
+    {
+      "id": "run-stage",
+      "name": {
+        "en": "Run stage (runtime)",
+        "vi": "Run stage / runtime (giai đoạn chạy)"
+      },
+      "definition": "The stage that runs the app in the execution environment by launching some set of the app's processes against a selected release.",
+      "prerequisites": [
+        "release"
+      ],
+      "source": {
+        "chapter": "06",
+        "excerpt": "The *run stage* (also known as \"runtime\") runs the app in the execution environment"
+      }
+    },
+    {
+      "id": "build-release-run-separation",
+      "name": {
+        "en": "Strict separation of build, release and run",
+        "vi": "Tách biệt nghiêm ngặt build, release, run"
+      },
+      "definition": "The twelve-factor rule that build, release and run stages are strictly separated, so code cannot be changed at runtime and each stage has a distinct responsibility.",
+      "prerequisites": [
+        "build-stage",
+        "release-stage",
+        "run-stage"
+      ],
+      "source": {
+        "chapter": "06",
+        "excerpt": "**The twelve-factor app uses strict separation between the build, release, and run stages.**"
+      }
+    },
+    {
+      "id": "release-id",
+      "name": {
+        "en": "Release ID",
+        "vi": "Release ID (mã định danh release)"
+      },
+      "definition": "A unique identifier for every release, such as a timestamp (2011-04-06-20:32:17) or an incrementing number (v100).",
+      "prerequisites": [
+        "release"
+      ],
+      "source": {
+        "chapter": "06",
+        "excerpt": "Every release should always have a unique release ID"
+      }
+    },
+    {
+      "id": "immutable-release",
+      "name": {
+        "en": "Immutable release",
+        "vi": "Release bất biến (immutable release)"
+      },
+      "definition": "The property that a release cannot be mutated once created; releases form an append-only ledger and any change must create a new release.",
+      "prerequisites": [
+        "release",
+        "release-id"
+      ],
+      "source": {
+        "chapter": "06",
+        "excerpt": "Releases are an append-only ledger and a release cannot be mutated once it is created."
+      }
+    },
+    {
+      "id": "rollback",
+      "name": {
+        "en": "Rollback",
+        "vi": "Rollback (quay lui bản trước)"
+      },
+      "definition": "Returning the running app to a previous release, a release-management capability typically offered by deployment tools.",
+      "prerequisites": [
+        "immutable-release"
+      ],
+      "source": {
+        "chapter": "06",
+        "excerpt": "most notably the ability to roll back to a previous release."
+      }
+    }
+  ],
+  "models_frameworks": [
+    {
+      "text": "Build -> Release -> Run pipeline: code becomes a build, the build is combined with config to create a release, and processes are run against a selected release.",
+      "concepts": [
+        "build-stage",
+        "release-stage",
+        "run-stage",
+        "release"
+      ],
+      "source": {
+        "chapter": "06",
+        "excerpt": "![Code becomes a build, which is combined with config to create a release.](/images/release.png)"
+      }
+    },
+    {
+      "text": "Releases as an append-only ledger: each release has a unique ID and is immutable; changes are always new entries.",
+      "concepts": [
+        "immutable-release",
+        "release-id"
+      ],
+      "source": {
+        "chapter": "06",
+        "excerpt": "Releases are an append-only ledger and a release cannot be mutated once it is created."
+      }
+    }
+  ],
+  "examples": [
+    {
+      "text": "Capistrano stores releases in a `releases` subdirectory, with the current release as a symlink to the current release directory; its `rollback` command quickly rolls back to a previous release.",
+      "concepts": [
+        "rollback",
+        "release"
+      ],
+      "source": {
+        "chapter": "06",
+        "excerpt": "the [Capistrano](https://github.com/capistrano/capistrano/wiki) deployment tool stores releases in a subdirectory named `releases`"
+      }
+    },
+    {
+      "text": "Release IDs as a timestamp (`2011-04-06-20:32:17`) or an incrementing number (`v100`).",
+      "concepts": [
+        "release-id"
+      ],
+      "source": {
+        "chapter": "06",
+        "excerpt": "such as a timestamp of the release (such as `2011-04-06-20:32:17`) or an incrementing number (such as `v100`)."
+      }
+    },
+    {
+      "text": "Runtime execution can happen automatically, e.g. on a server reboot or when a process manager restarts a crashed process.",
+      "concepts": [
+        "run-stage"
+      ],
+      "source": {
+        "chapter": "06",
+        "excerpt": "Runtime execution, by contrast, can happen automatically in cases such as a server reboot, or a crashed process being restarted by the process manager."
+      }
+    }
+  ],
+  "quotes": [
+    {
+      "text": "The twelve-factor app uses strict separation between the build, release, and run stages.",
+      "concepts": [
+        "build-release-run-separation"
+      ],
+      "source": {
+        "chapter": "06",
+        "excerpt": "**The twelve-factor app uses strict separation between the build, release, and run stages.**"
+      }
+    },
+    {
+      "text": "Releases are an append-only ledger and a release cannot be mutated once it is created. Any change must create a new release.",
+      "concepts": [
+        "immutable-release"
+      ],
+      "source": {
+        "chapter": "06",
+        "excerpt": "Releases are an append-only ledger and a release cannot be mutated once it is created.  Any change must create a new release."
+      }
+    }
+  ],
+  "misconceptions": [
+    {
+      "text": "Making changes to code at runtime. This is impossible under twelve-factor because there is no way to propagate those changes back to the build stage.",
+      "concepts": [
+        "build-release-run-separation"
+      ],
+      "source": {
+        "chapter": "06",
+        "excerpt": "it is impossible to make changes to the code at runtime, since there is no way to propagate those changes back to the build stage."
+      }
+    },
+    {
+      "text": "Mutating an existing release in place. A release cannot be mutated once created; any change must create a new release.",
+      "concepts": [
+        "immutable-release"
+      ],
+      "source": {
+        "chapter": "06",
+        "excerpt": "a release cannot be mutated once it is created."
+      }
+    },
+    {
+      "text": "Putting complexity in the run stage. Problems that prevent the app from running can break it in the middle of the night when no developers are on hand.",
+      "concepts": [
+        "run-stage"
+      ],
+      "source": {
+        "chapter": "06",
+        "excerpt": "problems that prevent an app from running can cause it to break in the middle of the night when no developers are on hand."
+      }
+    }
+  ],
+  "actionable_practices": [
+    {
+      "text": "Give every release a unique release ID (timestamp or incrementing number).",
+      "concepts": [
+        "release-id"
+      ],
+      "source": {
+        "chapter": "06",
+        "excerpt": "Every release should always have a unique release ID"
+      }
+    },
+    {
+      "text": "Treat releases as immutable; to change code or config, create a new release.",
+      "concepts": [
+        "immutable-release"
+      ],
+      "source": {
+        "chapter": "06",
+        "excerpt": "Any change must create a new release."
+      }
+    },
+    {
+      "text": "Use deployment tooling that supports rolling back to a previous release.",
+      "concepts": [
+        "rollback"
+      ],
+      "source": {
+        "chapter": "06",
+        "excerpt": "Its `rollback` command makes it easy to quickly roll back to a previous release."
+      }
+    },
+    {
+      "text": "Keep the run stage minimal in moving parts; put complexity in the build stage, where errors surface in front of the developer driving the deploy.",
+      "concepts": [
+        "build-stage",
+        "run-stage"
+      ],
+      "source": {
+        "chapter": "06",
+        "excerpt": "The build stage can be more complex, since errors are always in the foreground for a developer who is driving the deploy."
+      }
+    }
+  ]
+}

@@ -1,0 +1,365 @@
+{
+  "chapter": "03",
+  "title": "II. Dependencies",
+  "summary": "A twelve-factor app never relies on implicitly existing system-wide packages. It declares all dependencies completely and exactly in a dependency declaration manifest and uses a dependency isolation tool at runtime so nothing leaks in from the surrounding system; both are required together, in dev and prod alike. This simplifies onboarding via a deterministic build command. System tools like ImageMagick or curl must not be assumed either; vendor them into the app.",
+  "key_ideas": [
+    {
+      "idea": "Libraries can be installed system-wide (site packages) or scoped into the app directory (vendoring/bundling).",
+      "source": {
+        "chapter": "03",
+        "excerpt": "Libraries installed through a packaging system can be installed system-wide (known as \"site packages\") or scoped into the directory containing the app"
+      }
+    },
+    {
+      "idea": "A twelve-factor app never relies on implicit existence of system-wide packages.",
+      "source": {
+        "chapter": "03",
+        "excerpt": "A twelve-factor app never relies on implicit existence of system-wide packages."
+      }
+    },
+    {
+      "idea": "All dependencies are declared completely and exactly via a dependency declaration manifest.",
+      "source": {
+        "chapter": "03",
+        "excerpt": "It declares all dependencies, completely and exactly, via a dependency declaration manifest."
+      }
+    },
+    {
+      "idea": "A dependency isolation tool ensures no implicit dependencies leak in from the surrounding system at execution.",
+      "source": {
+        "chapter": "03",
+        "excerpt": "it uses a dependency isolation tool during execution to ensure that no implicit dependencies \"leak in\" from the surrounding system"
+      }
+    },
+    {
+      "idea": "Declaration and isolation must always be used together; either alone is insufficient.",
+      "source": {
+        "chapter": "03",
+        "excerpt": "dependency declaration and isolation must always be used together -- only one or the other is not sufficient to satisfy twelve-factor"
+      }
+    },
+    {
+      "idea": "The explicit dependency specification is applied uniformly to production and development.",
+      "source": {
+        "chapter": "03",
+        "excerpt": "The full and explicit dependency specification is applied uniformly to both production and development."
+      }
+    },
+    {
+      "idea": "Explicit declaration simplifies new-developer setup: only the language runtime and dependency manager are needed, plus a deterministic build command.",
+      "source": {
+        "chapter": "03",
+        "excerpt": "One benefit of explicit dependency declaration is that it simplifies setup for developers new to the app."
+      }
+    },
+    {
+      "idea": "Apps also must not rely on implicit system tools; needed tools should be vendored into the app.",
+      "source": {
+        "chapter": "03",
+        "excerpt": "If the app needs to shell out to a system tool, that tool should be vendored into the app."
+      }
+    }
+  ],
+  "concepts": [
+    {
+      "id": "packaging-system",
+      "name": {
+        "en": "Packaging system",
+        "vi": "Hệ thống đóng gói (packaging system / package manager)"
+      },
+      "definition": "A language's system for distributing support libraries, such as CPAN for Perl or Rubygems for Ruby.",
+      "prerequisites": [],
+      "source": {
+        "chapter": "03",
+        "excerpt": "Most programming languages offer a packaging system for distributing support libraries"
+      }
+    },
+    {
+      "id": "site-packages",
+      "name": {
+        "en": "System-wide packages (site packages)",
+        "vi": "Package cài toàn hệ thống (site packages)"
+      },
+      "definition": "Libraries installed system-wide rather than scoped to the app; a twelve-factor app never relies on their implicit existence.",
+      "prerequisites": [
+        "packaging-system"
+      ],
+      "source": {
+        "chapter": "03",
+        "excerpt": "can be installed system-wide (known as \"site packages\")"
+      }
+    },
+    {
+      "id": "vendoring",
+      "name": {
+        "en": "Vendoring (bundling)",
+        "vi": "Vendoring (bundling – đóng gói kèm app)"
+      },
+      "definition": "Scoping libraries, or required system tools, into the directory containing the app instead of relying on the system.",
+      "prerequisites": [
+        "packaging-system"
+      ],
+      "source": {
+        "chapter": "03",
+        "excerpt": "or scoped into the directory containing the app (known as \"vendoring\" or \"bundling\")"
+      }
+    },
+    {
+      "id": "dependency-declaration",
+      "name": {
+        "en": "Dependency declaration",
+        "vi": "Khai báo dependency (dependency declaration)"
+      },
+      "definition": "Declaring all dependencies completely and exactly in a manifest (e.g., Gemfile, pip requirements, Autoconf).",
+      "prerequisites": [
+        "codebase"
+      ],
+      "source": {
+        "chapter": "03",
+        "excerpt": "It declares all dependencies, completely and exactly, via a dependency declaration manifest."
+      }
+    },
+    {
+      "id": "dependency-isolation",
+      "name": {
+        "en": "Dependency isolation",
+        "vi": "Cô lập dependency (dependency isolation)"
+      },
+      "definition": "Using a tool during execution (e.g., bundle exec, Virtualenv, static linking) to ensure no implicit dependencies leak in from the surrounding system.",
+      "prerequisites": [
+        "dependency-declaration"
+      ],
+      "source": {
+        "chapter": "03",
+        "excerpt": "it uses a dependency isolation tool during execution to ensure that no implicit dependencies \"leak in\" from the surrounding system"
+      }
+    },
+    {
+      "id": "implicit-dependency",
+      "name": {
+        "en": "Implicit dependency",
+        "vi": "Dependency ngầm định (implicit dependency)"
+      },
+      "definition": "A dependency that the app assumes exists on the system (a system-wide package or system tool) without declaring it.",
+      "prerequisites": [],
+      "source": {
+        "chapter": "03",
+        "excerpt": "A twelve-factor app never relies on implicit existence of system-wide packages."
+      }
+    },
+    {
+      "id": "build-command",
+      "name": {
+        "en": "Build command",
+        "vi": "Build command (lệnh build)"
+      },
+      "definition": "A deterministic command that sets up everything needed to run the app's code from its declared dependencies, e.g. bundle install or lein deps.",
+      "prerequisites": [
+        "dependency-declaration"
+      ],
+      "source": {
+        "chapter": "03",
+        "excerpt": "They will be able to set up everything needed to run the app's code with a deterministic build command."
+      }
+    }
+  ],
+  "models_frameworks": [
+    {
+      "text": "Declaration + isolation pair: the manifest says exactly what is needed, the isolation tool guarantees nothing else leaks in; both are required.",
+      "concepts": [
+        "dependency-declaration",
+        "dependency-isolation"
+      ],
+      "source": {
+        "chapter": "03",
+        "excerpt": "No matter what the toolchain, dependency declaration and isolation must always be used together"
+      }
+    },
+    {
+      "text": "System-wide (site packages) vs scoped-to-app (vendoring/bundling) installation of libraries.",
+      "concepts": [
+        "site-packages",
+        "vendoring"
+      ],
+      "source": {
+        "chapter": "03",
+        "excerpt": "Libraries installed through a packaging system can be installed system-wide"
+      }
+    }
+  ],
+  "examples": [
+    {
+      "text": "Packaging systems: CPAN for Perl, Rubygems for Ruby.",
+      "concepts": [
+        "packaging-system"
+      ],
+      "source": {
+        "chapter": "03",
+        "excerpt": "such as CPAN for Perl or Rubygems for Ruby"
+      }
+    },
+    {
+      "text": "Ruby's Bundler offers the Gemfile manifest for declaration and bundle exec for isolation.",
+      "concepts": [
+        "dependency-declaration",
+        "dependency-isolation"
+      ],
+      "source": {
+        "chapter": "03",
+        "excerpt": "Bundler for Ruby offers the `Gemfile` manifest format for dependency declaration and `bundle exec` for dependency isolation"
+      }
+    },
+    {
+      "text": "In Python, Pip is used for declaration and Virtualenv for isolation.",
+      "concepts": [
+        "dependency-declaration",
+        "dependency-isolation"
+      ],
+      "source": {
+        "chapter": "03",
+        "excerpt": "Pip is used for declaration and Virtualenv for isolation"
+      }
+    },
+    {
+      "text": "C uses Autoconf for declaration, and static linking can provide isolation.",
+      "concepts": [
+        "dependency-declaration",
+        "dependency-isolation"
+      ],
+      "source": {
+        "chapter": "03",
+        "excerpt": "Even C has Autoconf for dependency declaration, and static linking can provide dependency isolation."
+      }
+    },
+    {
+      "text": "Build commands: bundle install for Ruby/Bundler, lein deps for Clojure/Leiningen.",
+      "concepts": [
+        "build-command"
+      ],
+      "source": {
+        "chapter": "03",
+        "excerpt": "the build command for Ruby/Bundler is `bundle install`, while for Clojure/Leiningen it is `lein deps`"
+      }
+    },
+    {
+      "text": "Shelling out to ImageMagick or curl is an implicit reliance on system tools.",
+      "concepts": [
+        "implicit-dependency"
+      ],
+      "source": {
+        "chapter": "03",
+        "excerpt": "Examples include shelling out to ImageMagick or `curl`."
+      }
+    }
+  ],
+  "quotes": [
+    {
+      "text": "Explicitly declare and isolate dependencies",
+      "concepts": [
+        "dependency-declaration",
+        "dependency-isolation"
+      ],
+      "source": {
+        "chapter": "03",
+        "excerpt": "Explicitly declare and isolate dependencies"
+      }
+    },
+    {
+      "text": "A twelve-factor app never relies on implicit existence of system-wide packages.",
+      "concepts": [
+        "site-packages",
+        "implicit-dependency"
+      ],
+      "source": {
+        "chapter": "03",
+        "excerpt": "A twelve-factor app never relies on implicit existence of system-wide packages."
+      }
+    }
+  ],
+  "misconceptions": [
+    {
+      "text": "Relying on system-wide packages being implicitly present.",
+      "concepts": [
+        "site-packages",
+        "implicit-dependency"
+      ],
+      "source": {
+        "chapter": "03",
+        "excerpt": "A twelve-factor app never relies on implicit existence of system-wide packages."
+      }
+    },
+    {
+      "text": "Using only declaration or only isolation is enough; the book says both must always be used together.",
+      "concepts": [
+        "dependency-declaration",
+        "dependency-isolation"
+      ],
+      "source": {
+        "chapter": "03",
+        "excerpt": "only one or the other is not sufficient to satisfy twelve-factor"
+      }
+    },
+    {
+      "text": "Assuming system tools like ImageMagick or curl will exist (and be compatible) on every system the app runs on.",
+      "concepts": [
+        "implicit-dependency"
+      ],
+      "source": {
+        "chapter": "03",
+        "excerpt": "there is no guarantee that they will exist on all systems where the app may run in the future, or whether the version found on a future system will be compatible with the app"
+      }
+    }
+  ],
+  "actionable_practices": [
+    {
+      "text": "Declare every dependency completely and exactly in a manifest.",
+      "concepts": [
+        "dependency-declaration"
+      ],
+      "source": {
+        "chapter": "03",
+        "excerpt": "It declares all dependencies, completely and exactly, via a dependency declaration manifest."
+      }
+    },
+    {
+      "text": "Run the app through a dependency isolation tool so nothing leaks in from the system.",
+      "concepts": [
+        "dependency-isolation"
+      ],
+      "source": {
+        "chapter": "03",
+        "excerpt": "it uses a dependency isolation tool during execution"
+      }
+    },
+    {
+      "text": "Apply the same explicit dependency specification in development and production.",
+      "concepts": [
+        "dependency-declaration"
+      ],
+      "source": {
+        "chapter": "03",
+        "excerpt": "The full and explicit dependency specification is applied uniformly to both production and development."
+      }
+    },
+    {
+      "text": "Provide a deterministic build command so a new developer needs only the language runtime and dependency manager.",
+      "concepts": [
+        "build-command"
+      ],
+      "source": {
+        "chapter": "03",
+        "excerpt": "requiring only the language runtime and dependency manager installed as prerequisites"
+      }
+    },
+    {
+      "text": "Vendor any system tool the app shells out to into the app.",
+      "concepts": [
+        "vendoring"
+      ],
+      "source": {
+        "chapter": "03",
+        "excerpt": "If the app needs to shell out to a system tool, that tool should be vendored into the app."
+      }
+    }
+  ]
+}

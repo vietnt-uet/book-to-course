@@ -1,0 +1,270 @@
+{
+  "title": "The Twelve-Factor App — Xây service backend chuẩn cloud từ nền móng",
+  "learner": "Viet",
+  "big_ideas": [
+    "Portability (clean contract): app khai báo tường minh mọi thứ nó cần, không ngầm dựa vào hệ thống bên dưới.",
+    "Strict separation of config from code: một codebase, nhiều deploy; mọi khác biệt giữa deploy chỉ nằm trong config (env var).",
+    "Attached resources: mọi backing service là tài nguyên gắn, tháo, thay qua config mà không sửa code.",
+    "Build/release/run separation: release bất biến, có thể rollback; không sửa code lúc chạy.",
+    "Stateless, disposable processes: process không giữ trạng thái, khởi động nhanh, tắt êm, nên scale out bằng cách thêm process.",
+    "Dev/prod parity: thu hẹp khoảng cách thời gian, con người, công cụ để làm continuous deployment.",
+    "Execution environment lo vận hành: process manager, routing layer và log router đảm nhận daemon, định tuyến và log (log là event stream ra stdout)."
+  ],
+  "modules": [
+    {
+      "id": "m01",
+      "title": "Nền móng: Twelve-Factor, một Codebase và dependency tường minh (Factor I–II)",
+      "tier": 2,
+      "minutes": 120,
+      "concepts": [
+        "twelve-factor-methodology",
+        "portability",
+        "codebase",
+        "deploy",
+        "implicit-dependency",
+        "dependency-declaration",
+        "dependency-isolation"
+      ],
+      "objectives": [
+        { "text": "Giải thích mục tiêu của Twelve-Factor (portability, clean contract với hệ điều hành, sẵn sàng continuous deployment) bằng một ví dụ từ service của team.", "bloom": "understand" },
+        { "text": "Phân biệt codebase, app và deploy; nhận diện vi phạm \"một codebase – nhiều app\" hoặc \"một app – nhiều repo\".", "bloom": "understand" },
+        { "text": "Khai báo toàn bộ dependency của một service nhỏ trong manifest (package.json/requirements.txt + lockfile) và cô lập chúng bằng virtualenv/node_modules hoặc container.", "bloom": "apply" },
+        { "text": "Phát hiện implicit dependency (gói hệ thống, curl/ImageMagick) trong một Dockerfile hoặc script setup.", "bloom": "analyze" }
+      ],
+      "activities": [
+        "hook: \"Máy em chạy được mà!\" — dev mới vào team mất 2 ngày để chạy được service; vì sao?",
+        "concept-map: 12 factor trên một trang, đánh dấu 2 factor học hôm nay và 7 big ideas",
+        "diagram: một codebase (Git repo) → nhiều deploy (local của từng dev, staging, production)",
+        "sort-match: kéo thả các tình huống repo/app/deploy vào \"đúng\" hoặc \"vi phạm Factor I\" (monorepo nhiều app, shared library, fork cho khách hàng)",
+        "code-lab: clone một app Python/Node nhỏ, viết manifest + lockfile, cài vào môi trường cô lập rồi chạy trong container sạch để chứng minh không còn dependency ngầm",
+        "debug-challenge: Dockerfile build được trên máy dev nhưng fail trên CI vì gọi `convert` (ImageMagick) không khai báo — tìm và sửa",
+        "quiz: \"chỉ khai báo là đủ\" vs \"phải khai báo + cô lập\" — giải thích từng phương án",
+        "glossary: codebase, deploy, dependency declaration, dependency isolation, vendoring",
+        "recap: mang theo 3 điều — 1 repo/1 app, khai báo tường minh, cô lập khi chạy",
+        "mastery-check: cổng cuối module (đạt 80%)"
+      ],
+      "mastery_check": "10 câu: phân loại 4 tình huống codebase/deploy, chọn cách khắc phục implicit dependency trong một Dockerfile, giải thích vì sao declaration và isolation phải đi cùng nhau, và đọc một manifest để chỉ ra dependency còn thiếu. Đạt 80% mới mở m02.",
+      "mission": "Trong tuần: chọn một service backend team đang maintain, cho một thành viên (hoặc chính Viet trên máy sạch/container) setup từ đầu chỉ theo README; ghi lại mọi bước phải cài thủ công (implicit dependency) và tạo PR đưa chúng vào manifest/Dockerfile."
+    },
+    {
+      "id": "m02",
+      "title": "Config tách khỏi code và backing service là attached resource (Factor III–IV)",
+      "tier": 3,
+      "minutes": 120,
+      "concepts": [
+        "config",
+        "config-code-separation",
+        "environment-variable",
+        "config-grouping",
+        "backing-service",
+        "attached-resource",
+        "backing-service-adapter"
+      ],
+      "objectives": [
+        { "text": "Phân loại một danh sách giá trị thành config (khác nhau giữa các deploy) hoặc không phải config (internal app config như routes).", "bloom": "understand" },
+        { "text": "Tách mọi credential và resource handle hardcoded ra environment variable trong một service nhỏ, dùng file `.env` không commit cho dev.", "bloom": "apply" },
+        { "text": "Thay một backing service (Postgres local → Postgres managed, SMTP → API email) chỉ bằng đổi config, không sửa code.", "bloom": "apply" },
+        { "text": "So sánh env var độc lập theo từng deploy với cách gom config thành các \"environment\" đặt tên (dev/staging/prod) và chỉ ra vì sao cách sau không scale.", "bloom": "analyze" }
+      ],
+      "activities": [
+        "hook: \"Liệu repo của bạn có thể open-source ngay bây giờ mà không lộ credential nào?\"",
+        "visual-explainer: một codebase + 3 bộ config = 3 deploy, từng bước thay env var",
+        "sort-match: phân loại DB URL, API key, hostname, route table, feature flag, timezone vào config / không phải config",
+        "code-lab: tách hardcoded DB URL và S3 secret ra biến môi trường trong một app Node/Python nhỏ, đọc qua một module config có kiểm tra giá trị bắt buộc",
+        "diagram: app ↔ attached resources (PostgreSQL, Redis, SMTP, S3, API bên thứ ba) — gắn/tháo qua resource handle trong config",
+        "scenario: DB production bị lỗi phần cứng lúc 2h sáng — chọn nhánh khôi phục từ backup và gắn DB mới mà không deploy code",
+        "debug-challenge: tìm 4 chỗ vi phạm Factor III trong `config/production.yml`, `settings.py` và một nhánh `if env == 'staging'`",
+        "glossary: config, environment variable, backing service, attached resource, resource handle",
+        "recap: mang theo 3 điều — test open-source, env var trực giao, mọi service là resource gắn qua URL",
+        "mastery-check: cổng cuối module (đạt 80%)"
+      ],
+      "mastery_check": "Bài cổng 10 câu + 1 bài sửa code ngắn: phân loại config, chỉ ra vi phạm trong một file settings, viết lại đoạn kết nối Redis để đọc từ env var, và giải thích vì sao config-grouping theo tên environment gây bùng nổ tổ hợp. Đạt 80%.",
+      "mission": "Trong tuần: rà soát một repo của team bằng grep tìm secret/URL hardcoded; lập danh sách, chuyển ít nhất 3 giá trị sang env var (kèm `.env.example`) và thống nhất với team quy ước đặt tên biến môi trường."
+    },
+    {
+      "id": "m03",
+      "title": "Dev/prod parity: thu hẹp khoảng cách để deploy liên tục (Factor X)",
+      "tier": 4,
+      "minutes": 90,
+      "concepts": [
+        "dev-prod-gap",
+        "dev-prod-parity",
+        "continuous-deployment"
+      ],
+      "objectives": [
+        { "text": "Mô tả ba khoảng cách dev/prod (thời gian, con người, công cụ) và nhận diện chúng trong quy trình hiện tại của team.", "bloom": "understand" },
+        { "text": "Dựng môi trường dev dùng đúng loại và phiên bản backing service như production bằng Docker Compose.", "bloom": "apply" },
+        { "text": "Đánh giá lập luận \"đã có adapter/ORM nên dev dùng SQLite, prod dùng PostgreSQL cũng được\".", "bloom": "evaluate" }
+      ],
+      "activities": [
+        "hook: test pass hết ở local với SQLite, lên production PostgreSQL thì query lỗi — chuyện gì đã xảy ra?",
+        "diagram: bảng so sánh app truyền thống vs twelve-factor theo 3 khoảng cách (tuần → giờ, dev ≠ ops → cùng một người, khác stack → giống stack)",
+        "story: team deploy 2 tuần/lần với ops riêng vs team tự deploy vài lần/ngày",
+        "code-lab: viết `docker-compose.yml` cho app + PostgreSQL + Redis đúng phiên bản production và chạy test suite trên đó",
+        "scenario: team đề xuất dùng in-memory cache thay Redis khi dev cho nhanh — chọn nhánh và xem hệ quả",
+        "self-assess: chấm điểm team trên thang 1–5 cho từng khoảng cách dev/prod",
+        "recap: mang theo 3 điều — deploy nhỏ và thường xuyên, người viết code tham gia deploy, cùng backing service ở mọi nơi",
+        "mastery-check: cổng cuối module (đạt 80%)"
+      ],
+      "mastery_check": "8 câu tình huống: xác định loại khoảng cách trong mỗi tình huống, chọn cách thu hẹp, và giải thích vì sao adapter không biện minh cho việc dùng backing service khác nhau. Kèm kiểm tra file docker-compose tự viết khớp phiên bản production. Đạt 80%.",
+      "mission": "Trong tuần: so sánh phiên bản DB/cache/queue ở local, staging và production của một service; tạo PR đưa Docker Compose dev về đúng phiên bản production và chia sẻ kết quả tự đánh giá 3 khoảng cách trong buổi họp team."
+    },
+    {
+      "id": "m04",
+      "title": "Build, release, run: release bất biến và rollback (Factor V)",
+      "tier": 5,
+      "minutes": 120,
+      "concepts": [
+        "build-stage",
+        "release",
+        "run-stage",
+        "build-release-run-separation",
+        "rollback"
+      ],
+      "objectives": [
+        { "text": "Phân biệt ba giai đoạn build, release, run và đầu ra của mỗi giai đoạn (build artifact, release = build + config, process đang chạy).", "bloom": "understand" },
+        { "text": "Thiết kế một pipeline CI/CD tạo image bất biến, gắn release ID duy nhất và inject config ở bước release.", "bloom": "apply" },
+        { "text": "Thực hiện rollback về release trước mà không cần build lại.", "bloom": "apply" },
+        { "text": "Phân tích một quy trình deploy có \"SSH vào server sửa code nóng\" và chỉ ra những rủi ro mà tách biệt nghiêm ngặt build/release/run loại bỏ.", "bloom": "analyze" }
+      ],
+      "activities": [
+        "hook: hotfix trực tiếp trên server production lúc nửa đêm — tuần sau deploy mới thì bug quay lại. Vì sao?",
+        "visual-explainer: codebase → build (artifact) → release (artifact + config, ID v42) → run, từng bước",
+        "diagram: sequence của pipeline GitHub Actions/GitLab CI: build image → push registry với tag commit SHA → release → deploy",
+        "code-lab: viết workflow CI build Docker image tag theo commit SHA, tạo manifest release kết hợp image + env, và một script rollback về release trước",
+        "debug-challenge: pipeline dùng tag `latest` và đọc config lúc build — tìm vì sao rollback không trả về đúng trạng thái cũ",
+        "scenario: release v57 làm tăng lỗi 500 — quyết định rollback hay hotfix, đi qua từng nhánh",
+        "quiz: release có thể bị sửa sau khi tạo không? run stage nên phức tạp hay đơn giản?",
+        "recap: mang theo 3 điều — build một lần, release bất biến có ID, run tối giản",
+        "mastery-check: cổng cuối module (đạt 80%)"
+      ],
+      "mastery_check": "10 câu + 1 bài đọc pipeline: gán từng bước của một pipeline vào build/release/run, chỉ ra bước vi phạm (sửa code lúc run, mutate release), và mô tả các bước rollback. Đạt 80%.",
+      "mission": "Trong tuần: vẽ pipeline deploy hiện tại của team thành sơ đồ build/release/run; nếu image đang dùng tag `latest` hoặc build lại khi rollback, mở ticket chuyển sang tag theo commit SHA và viết runbook rollback 1 trang cho team."
+    },
+    {
+      "id": "m05",
+      "title": "Process stateless và port binding: app tự phục vụ chính nó (Factor VI–VII)",
+      "tier": 7,
+      "minutes": 120,
+      "concepts": [
+        "process",
+        "stateless-process",
+        "sticky-session",
+        "port-binding",
+        "routing-layer"
+      ],
+      "objectives": [
+        { "text": "Giải thích vì sao process twelve-factor phải stateless và share-nothing, mọi dữ liệu bền vững nằm trong backing service.", "bloom": "understand" },
+        { "text": "Chuyển session lưu trong memory sang Redis để app chạy đúng khi có nhiều instance sau load balancer.", "bloom": "apply" },
+        { "text": "Đóng gói một web service tự bind port qua biến `PORT` (không cần webserver container inject lúc runtime) và đặt sau một routing layer.", "bloom": "apply" },
+        { "text": "Phân tích một kiến trúc dùng sticky session và filesystem cục bộ để chỉ ra điểm gãy khi scale hoặc restart.", "bloom": "analyze" }
+      ],
+      "activities": [
+        "hook: người dùng bị đăng xuất ngẫu nhiên sau khi team tăng từ 1 lên 3 instance — vì sao?",
+        "diagram: client → routing layer (nginx/ingress) → nhiều process bind port → Redis/Postgres; so sánh với sticky session",
+        "code-lab: chạy 2 instance của một app Express/Flask lưu session trong memory sau nginx, quan sát lỗi, rồi chuyển session sang Redis và đọc `PORT` từ env",
+        "debug-challenge: upload ảnh lưu vào `/tmp/uploads` rồi phục vụ ở request sau — tìm lỗi khi có nhiều process và sửa bằng object storage",
+        "sort-match: ghép từng loại dữ liệu (session, file upload, cache tạm trong một request, kết quả compile asset) với nơi lưu đúng",
+        "scenario: một service khác của team cần gọi service này — dùng port binding để biến nó thành backing service qua URL",
+        "recap: mang theo 3 điều — memory/disk chỉ là cache trong một giao dịch, không sticky session, app tự export HTTP qua port",
+        "mastery-check: cổng cuối module (đạt 80%)"
+      ],
+      "mastery_check": "10 câu + 1 bài review kiến trúc: chỉ ra mọi chỗ giữ state trong process, đề xuất nơi lưu thay thế, và giải thích vai trò routing layer trong port binding. Đạt 80%.",
+      "mission": "Trong tuần: audit một service của team tìm state trong process (session in-memory, file cục bộ, cache dùng chéo request); ghi vào ticket và thử chạy 2 instance song song ở staging để xác nhận."
+    },
+    {
+      "id": "m06",
+      "title": "Concurrency: process model, process type và scale out (Factor VIII)",
+      "tier": 8,
+      "minutes": 105,
+      "concepts": [
+        "process-model",
+        "process-type",
+        "horizontal-scaling",
+        "process-manager"
+      ],
+      "objectives": [
+        { "text": "Mô tả process model: mỗi loại công việc gán cho một process type (web, worker, clock) và process formation là số lượng của từng loại.", "bloom": "understand" },
+        { "text": "Viết Procfile hoặc docker-compose/Kubernetes manifest khai báo web và worker như các process type riêng, rồi scale out từng loại độc lập.", "bloom": "apply" },
+        { "text": "Đánh giá khi nào scale out bằng thêm process tốt hơn scale up một VM/uberprocess lớn hơn.", "bloom": "evaluate" }
+      ],
+      "activities": [
+        "hook: API chậm vì gửi email ngay trong request — có nên mua server to hơn?",
+        "visual-explainer: biểu đồ process formation (trục loại process × số lượng) theo sách, từng bước tăng worker",
+        "code-lab: tách job gửi email ra worker đọc từ queue (BullMQ/Celery), khai báo `web` và `worker` trong Procfile/compose, scale `worker=3`",
+        "diagram: process manager (systemd, Kubernetes, Heroku dyno manager) giám sát, restart và quản lý output thay vì app tự daemonize/ghi PID file",
+        "debug-challenge: service tự fork nền và ghi PID file — tìm vì sao Kubernetes báo container exit và restart liên tục",
+        "scenario: traffic tăng 5x trong đợt khuyến mãi — chọn process type nào cần scale và bao nhiêu",
+        "recap: mang theo 3 điều — process là công dân hạng nhất, scale theo process type, để process manager lo daemon",
+        "mastery-check: cổng cuối module (đạt 80%)"
+      ],
+      "mastery_check": "8 câu + 1 bài viết manifest: xác định process type phù hợp cho các workload, viết formation cho một tình huống tải, và giải thích vì sao app không nên daemonize. Đạt 80%.",
+      "mission": "Trong tuần: liệt kê mọi loại công việc trong service chính của team (request web, job nền, cron) và đề xuất bảng process formation; thảo luận với team việc tách ít nhất một tác vụ chậm ra worker."
+    },
+    {
+      "id": "m07",
+      "title": "Execution environment lo vận hành: log stream và admin process (Factor XI–XII)",
+      "tier": 10,
+      "minutes": 110,
+      "concepts": [
+        "log-stream",
+        "stdout-logging",
+        "log-routing",
+        "admin-process"
+      ],
+      "objectives": [
+        { "text": "Giải thích vì sao log là luồng sự kiện theo thời gian và logfile chỉ là một định dạng đầu ra.", "bloom": "understand" },
+        { "text": "Chuyển một app từ ghi logfile sang structured logging ra stdout và định tuyến log qua log router (Fluent Bit/Vector) tới hệ thống phân tích.", "bloom": "apply" },
+        { "text": "Chạy migration và one-off script như admin process trong cùng release, cùng config và dependency isolation với process thường.", "bloom": "apply" },
+        { "text": "Phân tích một runbook vận hành để chỉ ra chỗ app tự quản lý log hoặc admin task chạy lệch môi trường.", "bloom": "analyze" }
+      ],
+      "activities": [
+        "hook: sự cố production, cần tìm log của 1 request đi qua 4 pod đã bị xoá — log ở đâu?",
+        "diagram: process → stdout → execution environment → log router → Elasticsearch/Loki/Datadog, kèm nhánh tail realtime",
+        "code-lab: thay `FileHandler`/winston file transport bằng JSON log ra stdout, chạy với docker compose và gom log bằng Vector",
+        "code-lab: chạy `migrate` và một script sửa dữ liệu bằng `docker compose run --rm web <lệnh>` / `kubectl run` với cùng image và env của release",
+        "debug-challenge: script migration chạy từ laptop với gói cài toàn cục và DB URL dán tay — liệt kê lỗi theo Factor XII và sửa",
+        "quiz: app có nên tự rotate logfile không? admin code nên ở repo riêng không?",
+        "recap: mang theo 3 điều — log ra stdout, môi trường lo routing/lưu trữ, admin task chạy như process cùng release",
+        "mastery-check: cổng cuối module (đạt 80%)"
+      ],
+      "mastery_check": "10 câu + 1 bài review: sửa cấu hình logging vi phạm Factor XI, mô tả luồng log từ process tới hệ thống phân tích, và viết lệnh chạy migration đúng chuẩn admin process. Đạt 80%.",
+      "mission": "Trong tuần: kiểm tra một service của team đang log ra đâu và theo định dạng gì; tạo PR chuyển sang structured log ra stdout, và viết hướng dẫn cho team cách chạy migration/one-off script bằng cùng image của release thay vì từ máy cá nhân."
+    },
+    {
+      "id": "m08",
+      "title": "Disposability: khởi động nhanh, tắt êm, chịu được crash (Factor IX)",
+      "tier": 12,
+      "minutes": 120,
+      "concepts": [
+        "disposability",
+        "graceful-shutdown",
+        "reentrant-job",
+        "crash-only-design"
+      ],
+      "objectives": [
+        { "text": "Giải thích vì sao process phải dùng-xong-bỏ (khởi động nhanh, tắt êm) và mối liên hệ với elastic scaling và deploy nhanh.", "bloom": "understand" },
+        { "text": "Cài đặt xử lý SIGTERM cho web process (ngừng nhận request, hoàn tất request đang chạy) và worker (trả job về queue).", "bloom": "apply" },
+        { "text": "Thiết kế job idempotent/reentrant để chạy lại an toàn khi worker chết giữa chừng.", "bloom": "create" },
+        { "text": "Đánh giá một service theo tiêu chí crash-only: điều gì xảy ra khi process bị kill -9 hoặc node mất điện.", "bloom": "evaluate" }
+      ],
+      "activities": [
+        "hook: mỗi lần rolling deploy lại có vài request 502 và vài email bị gửi hai lần — vì sao?",
+        "diagram: sequence khi Kubernetes gửi SIGTERM → preStop → ngừng nhận kết nối → drain → exit; so sánh với SIGKILL",
+        "code-lab: thêm xử lý SIGTERM cho server Node/Python và worker queue, chạy load test trong lúc `docker stop` để đo request lỗi trước và sau",
+        "code-lab: biến job \"gửi hoá đơn\" thành idempotent bằng idempotency key + transaction, rồi kill -9 worker giữa chừng để kiểm chứng",
+        "debug-challenge: worker ACK message trước khi xử lý và app mất 90 giây để khởi động — tìm hai vi phạm disposability",
+        "scenario: node chạy worker mất điện giữa đợt chạy batch — đi qua các nhánh khôi phục",
+        "reflect: ánh xạ crash-only design sang cách team chia việc — nếu một thành viên vắng đột ngột, công việc có \"chạy lại\" được không?",
+        "recap: mang theo 3 điều — khởi động trong vài giây, SIGTERM là tắt êm, job phải chạy lại được",
+        "mastery-check: cổng cuối module (đạt 80%)"
+      ],
+      "mastery_check": "Bài cổng 10 câu + 1 bài code: viết handler SIGTERM đúng, chỉ ra job không reentrant trong đoạn code mẫu và sửa, giải thích crash-only design. Đạt 80%; đạt xong mở capstone.",
+      "mission": "Trong tuần: đo thời gian khởi động và hành vi khi nhận SIGTERM của một service team đang chạy; tạo PR thêm graceful shutdown (và `terminationGracePeriodSeconds` phù hợp nếu dùng Kubernetes), và liệt kê các job nền chưa idempotent để team xử lý."
+    }
+  ],
+  "capstone": {
+    "title": "Twelve-Factor hoá một backend service thật từ đầu đến cuối",
+    "description": "Chọn một service backend của team (hoặc service mẫu: API Node/Python + PostgreSQL + Redis + worker gửi email) và đưa nó đạt cả 12 factor: (I) một repo một app; (II) manifest + lockfile, image build trong container sạch; (III) toàn bộ config qua env var, có `.env.example`; (IV) Postgres/Redis/SMTP/S3 gắn qua URL, chứng minh bằng việc đổi DB không sửa code; (V) pipeline CI build image tag theo SHA, release bất biến có ID và script rollback; (VI) không còn state trong process, session ở Redis; (VII) tự bind `PORT`, đặt sau reverse proxy; (VIII) Procfile/compose/K8s manifest tách web và worker, scale độc lập; (IX) khởi động dưới vài giây, xử lý SIGTERM, job idempotent; (X) Docker Compose dev cùng phiên bản backing service với prod; (XI) structured log ra stdout, gom bằng log router; (XII) migration chạy như admin process cùng release. Sản phẩm nộp: repo, sơ đồ kiến trúc build/release/run + runtime, bảng tự chấm 12 factor kèm bằng chứng, và một buổi demo 20 phút cho team gồm thực hiện rollback và scale worker trực tiếp. Mục tiêu: một case study backend/DevOps hoàn chỉnh cho lộ trình trở thành fullstack engineer, đồng thời là checklist chuẩn để team áp dụng cho các service khác."
+  }
+}

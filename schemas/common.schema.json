@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "common.schema.json",
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+    "bilingual": {
+      "type": "object",
+      "required": ["en", "vi"],
+      "properties": { "en": { "type": "string", "minLength": 1 }, "vi": { "type": "string", "minLength": 1 } },
+      "additionalProperties": false
+    },
+    "source": {
+      "type": "object",
+      "required": ["chapter"],
+      "properties": {
+        "chapter": { "type": "string" },
+        "page": { "type": ["integer", "string"] },
+        "excerpt": { "type": "string", "maxLength": 400 }
+      },
+      "additionalProperties": false
+    },
+    "bloom": { "enum": ["remember", "understand", "apply", "analyze", "evaluate", "create"] }
+  }
+}

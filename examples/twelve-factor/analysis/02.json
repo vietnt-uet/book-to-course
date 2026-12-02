@@ -1,0 +1,275 @@
+{
+  "chapter": "02",
+  "title": "I. Codebase",
+  "summary": "A twelve-factor app is always tracked in version control. A codebase is a single repo (centralized VCS) or set of repos sharing a root commit (decentralized VCS). Codebase and app correspond one-to-one: multiple codebases form a distributed system, and sharing code between apps should be done via libraries. One codebase has many deploys (production, staging, developers' local copies), which may run different versions but share the same codebase.",
+  "key_ideas": [
+    {
+      "idea": "A twelve-factor app is always tracked in a version control system such as Git, Mercurial, or Subversion.",
+      "source": {
+        "chapter": "02",
+        "excerpt": "A twelve-factor app is always tracked in a version control system"
+      }
+    },
+    {
+      "idea": "There is always a one-to-one correlation between the codebase and the app.",
+      "source": {
+        "chapter": "02",
+        "excerpt": "There is always a one-to-one correlation between the codebase and the app"
+      }
+    },
+    {
+      "idea": "Multiple codebases means a distributed system, not an app; each component is an app that can comply with twelve-factor individually.",
+      "source": {
+        "chapter": "02",
+        "excerpt": "If there are multiple codebases, it's not an app -- it's a distributed system."
+      }
+    },
+    {
+      "idea": "Multiple apps sharing the same code violates twelve-factor; shared code should be factored into libraries included via the dependency manager.",
+      "source": {
+        "chapter": "02",
+        "excerpt": "Multiple apps sharing the same code is a violation of twelve-factor."
+      }
+    },
+    {
+      "idea": "One codebase per app, but many deploys of the app.",
+      "source": {
+        "chapter": "02",
+        "excerpt": "There is only one codebase per app, but there will be many deploys of the app."
+      }
+    },
+    {
+      "idea": "The codebase is the same across all deploys, though different versions (commits) may be active in each.",
+      "source": {
+        "chapter": "02",
+        "excerpt": "The codebase is the same across all deploys, although different versions may be active in each deploy."
+      }
+    }
+  ],
+  "concepts": [
+    {
+      "id": "version-control",
+      "name": {
+        "en": "Version control system",
+        "vi": "Hệ thống quản lý phiên bản (version control)"
+      },
+      "definition": "A revision control system (e.g., Git, Mercurial, Subversion) in which a twelve-factor app is always tracked.",
+      "prerequisites": [],
+      "source": {
+        "chapter": "02",
+        "excerpt": "A twelve-factor app is always tracked in a version control system, such as"
+      }
+    },
+    {
+      "id": "code-repository",
+      "name": {
+        "en": "Code repository (repo)",
+        "vi": "Code repository (repo)"
+      },
+      "definition": "A copy of the revision tracking database, often shortened to code repo or repo.",
+      "prerequisites": [
+        "version-control"
+      ],
+      "source": {
+        "chapter": "02",
+        "excerpt": "A copy of the revision tracking database is known as a code repository, often shortened to code repo or just repo."
+      }
+    },
+    {
+      "id": "codebase",
+      "name": {
+        "en": "Codebase",
+        "vi": "Codebase"
+      },
+      "definition": "Any single repo in a centralized revision control system, or any set of repos sharing a root commit in a decentralized one; it maps one-to-one to an app.",
+      "prerequisites": [
+        "code-repository"
+      ],
+      "source": {
+        "chapter": "02",
+        "excerpt": "A codebase is any single repo (in a centralized revision control system like Subversion), or any set of repos who share a root commit"
+      }
+    },
+    {
+      "id": "deploy",
+      "name": {
+        "en": "Deploy",
+        "vi": "Deploy (bản triển khai)"
+      },
+      "definition": "A running instance of the app, such as a production site, staging sites, or each developer's local development copy.",
+      "prerequisites": [
+        "codebase"
+      ],
+      "source": {
+        "chapter": "02",
+        "excerpt": "A deploy is a running instance of the app."
+      }
+    },
+    {
+      "id": "distributed-system",
+      "name": {
+        "en": "Distributed system",
+        "vi": "Hệ thống phân tán (distributed system)"
+      },
+      "definition": "What you have when there are multiple codebases: a set of components, each of which is an app that can individually comply with twelve-factor.",
+      "prerequisites": [
+        "codebase"
+      ],
+      "source": {
+        "chapter": "02",
+        "excerpt": "Each component in a distributed system is an app, and each can individually comply with twelve-factor."
+      }
+    },
+    {
+      "id": "shared-library",
+      "name": {
+        "en": "Shared library",
+        "vi": "Thư viện dùng chung (shared library)"
+      },
+      "definition": "Shared code factored out into a library that apps include through the dependency manager, instead of multiple apps sharing the same codebase.",
+      "prerequisites": [
+        "codebase",
+        "dependency-declaration"
+      ],
+      "source": {
+        "chapter": "02",
+        "excerpt": "The solution here is to factor shared code into libraries which can be included through the"
+      }
+    }
+  ],
+  "models_frameworks": [
+    {
+      "text": "One codebase maps to many deploys: codebase-to-app is one-to-one, app-to-deploy is one-to-many.",
+      "concepts": [
+        "codebase",
+        "deploy"
+      ],
+      "source": {
+        "chapter": "02",
+        "excerpt": "There is only one codebase per app, but there will be many deploys of the app."
+      }
+    },
+    {
+      "text": "Codebase definition depends on VCS type: centralized (single repo) vs decentralized (set of repos sharing a root commit).",
+      "concepts": [
+        "codebase",
+        "version-control"
+      ],
+      "source": {
+        "chapter": "02",
+        "excerpt": "or any set of repos who share a root commit (in a decentralized revision control system like Git)"
+      }
+    }
+  ],
+  "examples": [
+    {
+      "text": "Version control systems: Git, Mercurial, Subversion.",
+      "concepts": [
+        "version-control"
+      ],
+      "source": {
+        "chapter": "02",
+        "excerpt": "such as Git, Mercurial, or Subversion"
+      }
+    },
+    {
+      "text": "Typical deploys: a production site, one or more staging sites, and every developer's local development copy.",
+      "concepts": [
+        "deploy"
+      ],
+      "source": {
+        "chapter": "02",
+        "excerpt": "This is typically a production site, and one or more staging sites."
+      }
+    },
+    {
+      "text": "A developer has commits not yet deployed to staging, and staging has commits not yet deployed to production, yet all are deploys of the same app.",
+      "concepts": [
+        "deploy",
+        "codebase"
+      ],
+      "source": {
+        "chapter": "02",
+        "excerpt": "For example, a developer has some commits not yet deployed to staging; staging has some commits not yet deployed to production."
+      }
+    }
+  ],
+  "quotes": [
+    {
+      "text": "One codebase tracked in revision control, many deploys",
+      "concepts": [
+        "codebase",
+        "deploy"
+      ],
+      "source": {
+        "chapter": "02",
+        "excerpt": "One codebase tracked in revision control, many deploys"
+      }
+    },
+    {
+      "text": "If there are multiple codebases, it's not an app -- it's a distributed system.",
+      "concepts": [
+        "distributed-system"
+      ],
+      "source": {
+        "chapter": "02",
+        "excerpt": "If there are multiple codebases, it's not an app -- it's a distributed system."
+      }
+    }
+  ],
+  "misconceptions": [
+    {
+      "text": "Multiple apps sharing the same code is a violation of twelve-factor; factor shared code into libraries instead.",
+      "concepts": [
+        "shared-library",
+        "codebase"
+      ],
+      "source": {
+        "chapter": "02",
+        "excerpt": "Multiple apps sharing the same code is a violation of twelve-factor."
+      }
+    },
+    {
+      "text": "Treating a system with multiple codebases as a single app; it is a distributed system whose components are separate apps.",
+      "concepts": [
+        "distributed-system"
+      ],
+      "source": {
+        "chapter": "02",
+        "excerpt": "If there are multiple codebases, it's not an app -- it's a distributed system."
+      }
+    }
+  ],
+  "actionable_practices": [
+    {
+      "text": "Track every app in a version control system.",
+      "concepts": [
+        "version-control"
+      ],
+      "source": {
+        "chapter": "02",
+        "excerpt": "A twelve-factor app is always tracked in a version control system"
+      }
+    },
+    {
+      "text": "Move code shared between apps into libraries included through the dependency manager.",
+      "concepts": [
+        "shared-library"
+      ],
+      "source": {
+        "chapter": "02",
+        "excerpt": "The solution here is to factor shared code into libraries which can be included through the"
+      }
+    },
+    {
+      "text": "Treat each component of a multi-codebase system as its own app that complies with twelve-factor individually.",
+      "concepts": [
+        "distributed-system"
+      ],
+      "source": {
+        "chapter": "02",
+        "excerpt": "Each component in a distributed system is an app, and each can individually comply with twelve-factor."
+      }
+    }
+  ]
+}

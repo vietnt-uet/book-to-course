@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "analysis.schema.json",
+  "title": "Chapter analysis",
+  "type": "object",
+  "required": ["chapter", "title", "summary", "key_ideas", "concepts"],
+  "additionalProperties": false,
+  "properties": {
+    "chapter": { "type": "string" },
+    "title": { "type": "string" },
+    "summary": { "type": "string", "maxLength": 700 },
+    "key_ideas": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object", "required": ["idea", "source"], "additionalProperties": false,
+        "properties": { "idea": { "type": "string" }, "source": { "$ref": "common.schema.json#/$defs/source" } }
+      }
+    },
+    "concepts": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object", "required": ["id", "name", "definition", "prerequisites", "source"], "additionalProperties": false,
+        "properties": {
+          "id": { "$ref": "common.schema.json#/$defs/id" },
+          "name": { "$ref": "common.schema.json#/$defs/bilingual" },
+          "definition": { "type": "string" },
+          "prerequisites": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/id" } },
+          "source": { "$ref": "common.schema.json#/$defs/source" }
+        }
+      }
+    },
+    "models_frameworks": { "type": "array", "items": { "$ref": "#/$defs/sourced" } },
+    "examples": { "type": "array", "items": { "$ref": "#/$defs/sourced" } },
+    "quotes": { "type": "array", "items": { "$ref": "#/$defs/sourced" } },
+    "misconceptions": { "type": "array", "items": { "$ref": "#/$defs/sourced" } },
+    "actionable_practices": { "type": "array", "items": { "$ref": "#/$defs/sourced" } }
+  },
+  "$defs": {
+    "sourced": {
+      "type": "object", "required": ["text", "source"], "additionalProperties": false,
+      "properties": {
+        "text": { "type": "string" },
+        "concepts": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/id" } },
+        "source": { "$ref": "common.schema.json#/$defs/source" }
+      }
+    }
+  }
+}

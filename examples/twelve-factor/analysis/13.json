@@ -1,0 +1,247 @@
+{
+  "chapter": "13",
+  "title": "XII. Admin processes",
+  "summary": "Factor XII: run admin/management tasks as one-off processes. Besides the process formation doing regular business, developers run one-off tasks such as database migrations, REPL consoles and one-time scripts. These must run in an identical environment to long-running processes: against a release, with the same codebase and config, and the same dependency isolation. Admin code ships with application code. Twelve-factor favors languages with a REPL; one-off processes run via shell locally and via ssh or remote execution in production.",
+  "key_ideas": [
+    {
+      "idea": "Separately from the process formation, developers run one-off administrative or maintenance tasks.",
+      "source": {
+        "chapter": "13",
+        "excerpt": "Separately, developers will often wish to do one-off administrative or maintenance tasks for the app"
+      }
+    },
+    {
+      "idea": "One-off admin processes run in an identical environment to the app's long-running processes: against a release, with the same codebase and config.",
+      "source": {
+        "chapter": "13",
+        "excerpt": "One-off admin processes should be run in an identical environment as the regular"
+      }
+    },
+    {
+      "idea": "Admin code must ship with application code to avoid synchronization issues.",
+      "source": {
+        "chapter": "13",
+        "excerpt": "Admin code must ship with application code to avoid synchronization issues."
+      }
+    },
+    {
+      "idea": "The same dependency isolation techniques apply to all process types, including admin processes.",
+      "source": {
+        "chapter": "13",
+        "excerpt": "techniques should be used on all process types."
+      }
+    },
+    {
+      "idea": "Twelve-factor favors languages with an out-of-the-box REPL and easy one-off scripts; locally run via shell in the checkout, in production via ssh or remote command execution.",
+      "source": {
+        "chapter": "13",
+        "excerpt": "Twelve-factor strongly favors languages which provide a REPL shell out of the box, and which make it easy to run one-off scripts."
+      }
+    }
+  ],
+  "concepts": [
+    {
+      "id": "admin-process",
+      "name": {
+        "en": "Admin process (one-off process)",
+        "vi": "Process quản trị chạy một lần (admin process)"
+      },
+      "definition": "A one-off administrative or maintenance task run as a process in an identical environment to the app's long-running processes: against the same release, codebase, config and dependency isolation.",
+      "prerequisites": [
+        "process-formation",
+        "release",
+        "codebase",
+        "config",
+        "dependency-isolation"
+      ],
+      "source": {
+        "chapter": "13",
+        "excerpt": "Run admin/management tasks as one-off processes"
+      }
+    },
+    {
+      "id": "database-migration",
+      "name": {
+        "en": "Database migration",
+        "vi": "Migration cơ sở dữ liệu (database migration)"
+      },
+      "definition": "A one-off admin task that changes the database, e.g. `manage.py migrate` in Django or `rake db:migrate` in Rails.",
+      "prerequisites": [
+        "admin-process"
+      ],
+      "source": {
+        "chapter": "13",
+        "excerpt": "Running database migrations (e.g. `manage.py migrate` in Django, `rake db:migrate` in Rails)."
+      }
+    },
+    {
+      "id": "repl",
+      "name": {
+        "en": "REPL console",
+        "vi": "REPL console"
+      },
+      "definition": "A read-eval-print-loop shell used to run arbitrary code or inspect the app's models against the live database (e.g. `python`, `irb`, `rails console`).",
+      "prerequisites": [
+        "admin-process"
+      ],
+      "source": {
+        "chapter": "13",
+        "excerpt": "to run arbitrary code or inspect the app's models against the live database."
+      }
+    },
+    {
+      "id": "one-off-script",
+      "name": {
+        "en": "One-off script",
+        "vi": "Script chạy một lần (one-off script)"
+      },
+      "definition": "A one-time script committed into the app's repo and run as an admin process (e.g. `php scripts/fix_bad_records.php`).",
+      "prerequisites": [
+        "admin-process",
+        "codebase"
+      ],
+      "source": {
+        "chapter": "13",
+        "excerpt": "Running one-time scripts committed into the app's repo (e.g. `php scripts/fix_bad_records.php`)."
+      }
+    }
+  ],
+  "models_frameworks": [
+    {
+      "text": "Long-running process formation (regular business) versus one-off admin processes (maintenance), both run against the same release, codebase and config.",
+      "concepts": [
+        "admin-process",
+        "process-formation"
+      ],
+      "source": {
+        "chapter": "13",
+        "excerpt": "They run against a"
+      }
+    },
+    {
+      "text": "Three kinds of admin tasks: database migrations, REPL consoles, one-time scripts.",
+      "concepts": [
+        "database-migration",
+        "repl",
+        "one-off-script"
+      ],
+      "source": {
+        "chapter": "13",
+        "excerpt": "such as:"
+      }
+    }
+  ],
+  "examples": [
+    {
+      "text": "Ruby: web process uses `bundle exec thin start`, so the migration uses `bundle exec rake db:migrate`.",
+      "concepts": [
+        "admin-process",
+        "dependency-isolation"
+      ],
+      "source": {
+        "chapter": "13",
+        "excerpt": "if the Ruby web process uses the command `bundle exec thin start`, then a database migration should use `bundle exec rake db:migrate`."
+      }
+    },
+    {
+      "text": "Python with Virtualenv: use the vendored `bin/python` for both the Tornado webserver and any `manage.py` admin processes.",
+      "concepts": [
+        "admin-process",
+        "dependency-isolation"
+      ],
+      "source": {
+        "chapter": "13",
+        "excerpt": "a Python program using Virtualenv should use the vendored `bin/python` for running both the Tornado webserver and any `manage.py` admin processes."
+      }
+    },
+    {
+      "text": "REPLs: run the interpreter without arguments (`python`, `perl`) or a separate command (`irb`, `rails console`).",
+      "concepts": [
+        "repl"
+      ],
+      "source": {
+        "chapter": "13",
+        "excerpt": "Most languages provide a REPL by running the interpreter without any arguments"
+      }
+    },
+    {
+      "text": "Running admin processes: a direct shell command in the checkout directory locally; ssh or another remote execution mechanism in production.",
+      "concepts": [
+        "admin-process"
+      ],
+      "source": {
+        "chapter": "13",
+        "excerpt": "In a production deploy, developers can use ssh or other remote command execution mechanism provided by that deploy's execution environment to run such a process."
+      }
+    }
+  ],
+  "quotes": [
+    {
+      "text": "Admin code must ship with application code to avoid synchronization issues.",
+      "concepts": [
+        "admin-process"
+      ],
+      "source": {
+        "chapter": "13",
+        "excerpt": "Admin code must ship with application code to avoid synchronization issues."
+      }
+    }
+  ],
+  "misconceptions": [
+    {
+      "text": "Keeping admin code separate from application code, leading to synchronization issues.",
+      "concepts": [
+        "admin-process"
+      ],
+      "source": {
+        "chapter": "13",
+        "excerpt": "Admin code must ship with application code to avoid synchronization issues."
+      }
+    },
+    {
+      "text": "Running admin tasks in a different environment or with different dependency isolation than the regular processes (e.g. bypassing `bundle exec` or the vendored `bin/python`).",
+      "concepts": [
+        "admin-process",
+        "dependency-isolation"
+      ],
+      "source": {
+        "chapter": "13",
+        "excerpt": "The same [dependency isolation](./dependencies) techniques should be used on all process types."
+      }
+    }
+  ],
+  "actionable_practices": [
+    {
+      "text": "Run migrations, consoles and fix-up scripts as one-off processes against the current release, with the same codebase and config.",
+      "concepts": [
+        "admin-process",
+        "release"
+      ],
+      "source": {
+        "chapter": "13",
+        "excerpt": "using the same [codebase](./codebase) and [config](./config) as any process run against that release."
+      }
+    },
+    {
+      "text": "Commit one-time scripts into the app's repo so they ship with the application code.",
+      "concepts": [
+        "one-off-script"
+      ],
+      "source": {
+        "chapter": "13",
+        "excerpt": "Running one-time scripts committed into the app's repo"
+      }
+    },
+    {
+      "text": "Use the same dependency-isolation command prefix for admin processes as for web processes (e.g. `bundle exec`).",
+      "concepts": [
+        "database-migration",
+        "dependency-isolation"
+      ],
+      "source": {
+        "chapter": "13",
+        "excerpt": "then a database migration should use `bundle exec rake db:migrate`."
+      }
+    }
+  ]
+}

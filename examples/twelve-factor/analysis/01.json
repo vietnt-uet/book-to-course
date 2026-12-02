@@ -1,0 +1,272 @@
+{
+  "chapter": "01",
+  "title": "Introduction",
+  "summary": "The twelve-factor app is a methodology for building software-as-a-service apps that use declarative setup automation, keep a clean contract with the operating system for maximum portability, deploy on modern cloud platforms, minimize divergence between development and production to enable continuous deployment, and scale up without major changes. It applies to any language and any backing services, and distills the authors' Heroku experience into a shared vocabulary for systemic problems such as software erosion.",
+  "key_ideas": [
+    {
+      "idea": "Twelve-factor is a methodology for building software-as-a-service (web) apps.",
+      "source": {
+        "chapter": "01",
+        "excerpt": "The twelve-factor app is a methodology for building software-as-a-service apps"
+      }
+    },
+    {
+      "idea": "Setup automation should use declarative formats so new developers can join quickly and cheaply.",
+      "source": {
+        "chapter": "01",
+        "excerpt": "Use declarative formats for setup automation, to minimize time and cost for new developers joining the project"
+      }
+    },
+    {
+      "idea": "Apps should have a clean contract with the underlying OS to be maximally portable across execution environments.",
+      "source": {
+        "chapter": "01",
+        "excerpt": "Have a clean contract with the underlying operating system, offering maximum portability between execution environments"
+      }
+    },
+    {
+      "idea": "Minimizing divergence between development and production enables continuous deployment and agility.",
+      "source": {
+        "chapter": "01",
+        "excerpt": "Minimize divergence between development and production, enabling continuous deployment for maximum agility"
+      }
+    },
+    {
+      "idea": "Apps should be able to scale up without significant changes to tooling, architecture, or development practices.",
+      "source": {
+        "chapter": "01",
+        "excerpt": "can scale up without significant changes to tooling, architecture, or development practices"
+      }
+    },
+    {
+      "idea": "The methodology is language-agnostic and works with any combination of backing services.",
+      "source": {
+        "chapter": "01",
+        "excerpt": "can be applied to apps written in any programming language, and which use any combination of backing services (database, queue, memory cache, etc)"
+      }
+    },
+    {
+      "idea": "The document aims to name systemic problems, give a shared vocabulary for them, and offer broad conceptual solutions, with attention to organic app growth, developer collaboration and avoiding software erosion.",
+      "source": {
+        "chapter": "01",
+        "excerpt": "to provide a shared vocabulary for discussing those problems, and to offer a set of broad conceptual solutions to those problems with accompanying terminology"
+      }
+    }
+  ],
+  "concepts": [
+    {
+      "id": "software-as-a-service",
+      "name": {
+        "en": "Software-as-a-service (web app)",
+        "vi": "Software-as-a-service (SaaS, web app)"
+      },
+      "definition": "Software delivered as a service over the network, commonly called web apps or SaaS; the class of apps the twelve-factor methodology targets.",
+      "prerequisites": [],
+      "source": {
+        "chapter": "01",
+        "excerpt": "software is commonly delivered as a service: called web apps, or software-as-a-service"
+      }
+    },
+    {
+      "id": "twelve-factor-methodology",
+      "name": {
+        "en": "Twelve-factor methodology",
+        "vi": "Phương pháp luận Twelve-Factor"
+      },
+      "definition": "A methodology for building SaaS apps that are declaratively set up, portable, cloud-deployable, close in dev and prod, and scalable without major changes; synthesized from experience with hundreds of thousands of apps on Heroku.",
+      "prerequisites": [
+        "software-as-a-service"
+      ],
+      "source": {
+        "chapter": "01",
+        "excerpt": "The twelve-factor app is a methodology for building software-as-a-service apps"
+      }
+    },
+    {
+      "id": "declarative-setup",
+      "name": {
+        "en": "Declarative setup automation",
+        "vi": "Tự động hoá thiết lập dạng khai báo (declarative)"
+      },
+      "definition": "Using declarative formats to automate environment setup so that new developers can join a project with minimal time and cost.",
+      "prerequisites": [],
+      "source": {
+        "chapter": "01",
+        "excerpt": "Use declarative formats for setup automation, to minimize time and cost for new developers joining the project"
+      }
+    },
+    {
+      "id": "portability",
+      "name": {
+        "en": "Portability (clean contract with the OS)",
+        "vi": "Tính di động (portability) – hợp đồng rõ ràng với hệ điều hành"
+      },
+      "definition": "Keeping a clean, explicit contract between the app and the underlying operating system so the app can move between execution environments.",
+      "prerequisites": [],
+      "source": {
+        "chapter": "01",
+        "excerpt": "Have a clean contract with the underlying operating system, offering maximum portability between execution environments"
+      }
+    },
+    {
+      "id": "dev-prod-parity",
+      "name": {
+        "en": "Dev/prod parity",
+        "vi": "Dev/prod parity (đồng nhất môi trường dev và prod)"
+      },
+      "definition": "Minimizing divergence between development and production; introduced here as a goal that enables continuous deployment.",
+      "prerequisites": [],
+      "source": {
+        "chapter": "01",
+        "excerpt": "Minimize divergence between development and production, enabling continuous deployment for maximum agility"
+      }
+    },
+    {
+      "id": "continuous-deployment",
+      "name": {
+        "en": "Continuous deployment",
+        "vi": "Continuous deployment (triển khai liên tục)"
+      },
+      "definition": "Deploying changes continuously for maximum agility, made possible by keeping development and production close.",
+      "prerequisites": [
+        "dev-prod-parity"
+      ],
+      "source": {
+        "chapter": "01",
+        "excerpt": "enabling continuous deployment for maximum agility"
+      }
+    },
+    {
+      "id": "scalability",
+      "name": {
+        "en": "Scaling up",
+        "vi": "Khả năng mở rộng (scale up)"
+      },
+      "definition": "The ability of an app to scale up without significant changes to tooling, architecture, or development practices.",
+      "prerequisites": [],
+      "source": {
+        "chapter": "01",
+        "excerpt": "can scale up without significant changes to tooling, architecture, or development practices"
+      }
+    },
+    {
+      "id": "backing-service",
+      "name": {
+        "en": "Backing service",
+        "vi": "Backing service (dịch vụ hỗ trợ)"
+      },
+      "definition": "A service the app uses, such as a database, queue, or memory cache; mentioned here as something the methodology works with in any combination.",
+      "prerequisites": [],
+      "source": {
+        "chapter": "01",
+        "excerpt": "use any combination of backing services (database, queue, memory cache, etc)"
+      }
+    },
+    {
+      "id": "software-erosion",
+      "name": {
+        "en": "Software erosion",
+        "vi": "Sự xói mòn phần mềm (software erosion)"
+      },
+      "definition": "The cost an app incurs as it degrades over time; avoiding it is one of the dynamics the methodology pays attention to.",
+      "prerequisites": [],
+      "source": {
+        "chapter": "01",
+        "excerpt": "avoiding the cost of software erosion"
+      }
+    }
+  ],
+  "models_frameworks": [
+    {
+      "text": "The five goals of a twelve-factor app: declarative setup automation, clean OS contract/portability, suitability for cloud deployment without server administration, minimal dev/prod divergence enabling continuous deployment, and scaling without significant changes.",
+      "concepts": [
+        "declarative-setup",
+        "portability",
+        "dev-prod-parity",
+        "continuous-deployment",
+        "scalability"
+      ],
+      "source": {
+        "chapter": "01",
+        "excerpt": "Are suitable for deployment on modern cloud platforms, obviating the need for servers and systems administration"
+      }
+    },
+    {
+      "text": "The document's format is a pattern catalog inspired by Martin Fowler's Patterns of Enterprise Application Architecture and Refactoring: problems, shared vocabulary, and conceptual solutions.",
+      "concepts": [
+        "twelve-factor-methodology"
+      ],
+      "source": {
+        "chapter": "01",
+        "excerpt": "The format is inspired by Martin Fowler's books"
+      }
+    }
+  ],
+  "examples": [
+    {
+      "text": "Backing services include a database, a queue, or a memory cache.",
+      "concepts": [
+        "backing-service"
+      ],
+      "source": {
+        "chapter": "01",
+        "excerpt": "backing services (database, queue, memory cache, etc)"
+      }
+    },
+    {
+      "text": "The methodology comes from the authors' direct involvement in hundreds of apps and indirect observation of hundreds of thousands of apps via the Heroku platform.",
+      "concepts": [
+        "twelve-factor-methodology"
+      ],
+      "source": {
+        "chapter": "01",
+        "excerpt": "indirectly witnessed the development, operation, and scaling of hundreds of thousands of apps via our work on the"
+      }
+    }
+  ],
+  "quotes": [
+    {
+      "text": "Our motivation is to raise awareness of some systemic problems we've seen in modern application development, to provide a shared vocabulary for discussing those problems, and to offer a set of broad conceptual solutions to those problems with accompanying terminology.",
+      "concepts": [
+        "twelve-factor-methodology"
+      ],
+      "source": {
+        "chapter": "01",
+        "excerpt": "Our motivation is to raise awareness of some systemic problems we've seen in modern application development"
+      }
+    },
+    {
+      "text": "It is a triangulation on ideal practices for app development, paying particular attention to the dynamics of the organic growth of an app over time, the dynamics of collaboration between developers working on the app's codebase, and avoiding the cost of software erosion.",
+      "concepts": [
+        "software-erosion"
+      ],
+      "source": {
+        "chapter": "01",
+        "excerpt": "It is a triangulation on ideal practices for app development, paying particular attention to the dynamics of the organic growth of an app over time"
+      }
+    }
+  ],
+  "actionable_practices": [
+    {
+      "text": "Automate project setup with declarative formats so a new developer can get started with minimal time and cost.",
+      "concepts": [
+        "declarative-setup"
+      ],
+      "source": {
+        "chapter": "01",
+        "excerpt": "Use declarative formats for setup automation, to minimize time and cost for new developers joining the project"
+      }
+    },
+    {
+      "text": "Keep development and production as similar as possible to enable continuous deployment.",
+      "concepts": [
+        "dev-prod-parity",
+        "continuous-deployment"
+      ],
+      "source": {
+        "chapter": "01",
+        "excerpt": "Minimize divergence between development and production, enabling continuous deployment for maximum agility"
+      }
+    }
+  ]
+}

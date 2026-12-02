@@ -1,0 +1,323 @@
+{
+  "chapter": "11",
+  "title": "X. Dev/prod parity",
+  "summary": "Factor X: keep development, staging and production as similar as possible. Dev and prod historically diverge via time, personnel and tools gaps. Twelve-factor apps are designed for continuous deployment by shrinking all three: deploy within hours, have code authors deploy and watch their code, and keep environments alike. Developers should resist using different (lightweight) backing services locally, even behind adapters, because tiny incompatibilities cause production failures; all deploys should use the same type and version of each backing service.",
+  "key_ideas": [
+    {
+      "idea": "Gaps between development and production manifest in three areas: time, personnel and tools.",
+      "source": {
+        "chapter": "11",
+        "excerpt": "These gaps manifest in three areas:"
+      }
+    },
+    {
+      "idea": "The twelve-factor app is designed for continuous deployment by keeping the gap between development and production small.",
+      "source": {
+        "chapter": "11",
+        "excerpt": "is designed for [continuous deployment](http://avc.com/2011/02/continuous-deployment/) by keeping the gap between development and production small."
+      }
+    },
+    {
+      "idea": "Backing services are an area where parity matters; developers should resist using different backing services in dev and prod even when adapters abstract the differences.",
+      "source": {
+        "chapter": "11",
+        "excerpt": "resists the urge to use different backing services between development and production"
+      }
+    },
+    {
+      "idea": "Small incompatibilities between backing services cause code that passed in dev or staging to fail in production, creating friction whose aggregate cost over the app's lifetime is extremely high.",
+      "source": {
+        "chapter": "11",
+        "excerpt": "The cost of this friction and the subsequent dampening of continuous deployment is extremely high when considered in aggregate over the lifetime of an application."
+      }
+    },
+    {
+      "idea": "Modern packaging and provisioning/virtualization tools make running production-like backing services locally cheap compared to the benefit of parity.",
+      "source": {
+        "chapter": "11",
+        "excerpt": "The cost of installing and using these systems is low compared to the benefit of dev/prod parity and continuous deployment."
+      }
+    },
+    {
+      "idea": "Adapters remain useful for porting, but all deploys should use the same type and version of each backing service.",
+      "source": {
+        "chapter": "11",
+        "excerpt": "But all deploys of the app (developer environments, staging, production) should be using the same type and version of each of the backing services."
+      }
+    }
+  ],
+  "concepts": [
+    {
+      "id": "dev-prod-parity",
+      "name": {
+        "en": "Dev/prod parity",
+        "vi": "Tương đồng dev/prod (dev/prod parity)"
+      },
+      "definition": "Keeping development, staging and production as similar as possible by keeping the time, personnel and tools gaps small.",
+      "prerequisites": [
+        "deploy",
+        "backing-service",
+        "time-gap",
+        "personnel-gap",
+        "tools-gap"
+      ],
+      "source": {
+        "chapter": "11",
+        "excerpt": "Keep development, staging, and production as similar as possible"
+      }
+    },
+    {
+      "id": "time-gap",
+      "name": {
+        "en": "Time gap",
+        "vi": "Khoảng cách thời gian (time gap)"
+      },
+      "definition": "The delay between a developer writing code and that code going into production, traditionally days to months; twelve-factor aims for hours or minutes.",
+      "prerequisites": [
+        "deploy"
+      ],
+      "source": {
+        "chapter": "11",
+        "excerpt": "A developer may work on code that takes days, weeks, or even months to go into production."
+      }
+    },
+    {
+      "id": "personnel-gap",
+      "name": {
+        "en": "Personnel gap",
+        "vi": "Khoảng cách con người (personnel gap)"
+      },
+      "definition": "The separation where developers write code and ops engineers deploy it; twelve-factor closes it by having code authors deploy and watch their code in production.",
+      "prerequisites": [
+        "deploy"
+      ],
+      "source": {
+        "chapter": "11",
+        "excerpt": "Developers write code, ops engineers deploy it."
+      }
+    },
+    {
+      "id": "tools-gap",
+      "name": {
+        "en": "Tools gap",
+        "vi": "Khoảng cách công cụ (tools gap)"
+      },
+      "definition": "Differences in the stack used in development versus production (e.g. Nginx, SQLite, OS X vs Apache, MySQL, Linux).",
+      "prerequisites": [
+        "deploy"
+      ],
+      "source": {
+        "chapter": "11",
+        "excerpt": "Developers may be using a stack like Nginx, SQLite, and OS X, while the production deploy uses Apache, MySQL, and Linux."
+      }
+    },
+    {
+      "id": "continuous-deployment",
+      "name": {
+        "en": "Continuous deployment",
+        "vi": "Triển khai liên tục (continuous deployment)"
+      },
+      "definition": "Deploying code to production shortly (hours or minutes) after it is written, which twelve-factor enables by keeping dev and prod close.",
+      "prerequisites": [
+        "dev-prod-parity"
+      ],
+      "source": {
+        "chapter": "11",
+        "excerpt": "a developer may write code and have it deployed hours or even just minutes later."
+      }
+    },
+    {
+      "id": "backing-service-adapter",
+      "name": {
+        "en": "Backing service adapter",
+        "vi": "Adapter cho backing service"
+      },
+      "definition": "A library layer that simplifies access to a backing service and abstracts over different service types (e.g. ActiveRecord over MySQL/PostgreSQL/SQLite); useful for porting but not a justification for using different services across environments.",
+      "prerequisites": [
+        "backing-service"
+      ],
+      "source": {
+        "chapter": "11",
+        "excerpt": "Many languages offer libraries which simplify access to the backing service, including *adapters* to different types of services."
+      }
+    }
+  ],
+  "models_frameworks": [
+    {
+      "text": "The three gaps between dev and prod: time gap, personnel gap, tools gap.",
+      "concepts": [
+        "time-gap",
+        "personnel-gap",
+        "tools-gap"
+      ],
+      "source": {
+        "chapter": "11",
+        "excerpt": "These gaps manifest in three areas:"
+      }
+    },
+    {
+      "text": "Traditional vs twelve-factor comparison: time between deploys (weeks vs hours), code authors vs deployers (different vs same people), dev vs prod environments (divergent vs as similar as possible).",
+      "concepts": [
+        "dev-prod-parity",
+        "continuous-deployment"
+      ],
+      "source": {
+        "chapter": "11",
+        "excerpt": "<th>Traditional app</th>"
+      }
+    }
+  ],
+  "examples": [
+    {
+      "text": "Tools gap example: dev on Nginx, SQLite and OS X while production runs Apache, MySQL and Linux.",
+      "concepts": [
+        "tools-gap"
+      ],
+      "source": {
+        "chapter": "11",
+        "excerpt": "Developers may be using a stack like Nginx, SQLite, and OS X"
+      }
+    },
+    {
+      "text": "Adapter libraries: ActiveRecord (Ruby/Rails) for MySQL, PostgreSQL, SQLite; Celery (Python/Django) for RabbitMQ, Beanstalkd, Redis; ActiveSupport::Cache (Ruby/Rails) for memory, filesystem, Memcached.",
+      "concepts": [
+        "backing-service-adapter"
+      ],
+      "source": {
+        "chapter": "11",
+        "excerpt": "<td>ActiveRecord</td>"
+      }
+    },
+    {
+      "text": "Tempting lightweight substitutes: SQLite locally and PostgreSQL in production; local process memory for caching in dev and Memcached in production.",
+      "concepts": [
+        "dev-prod-parity",
+        "backing-service"
+      ],
+      "source": {
+        "chapter": "11",
+        "excerpt": "For example, using SQLite locally and PostgreSQL in production; or local process memory for caching in development and Memcached in production."
+      }
+    },
+    {
+      "text": "Tools that make production-like local environments easy: Homebrew and apt-get for packaging; Chef and Puppet with Docker and Vagrant for provisioning and lightweight virtual environments.",
+      "concepts": [
+        "dev-prod-parity"
+      ],
+      "source": {
+        "chapter": "11",
+        "excerpt": "allow developers to run local environments which closely approximate production environments."
+      }
+    }
+  ],
+  "quotes": [
+    {
+      "text": "The twelve-factor developer resists the urge to use different backing services between development and production",
+      "concepts": [
+        "dev-prod-parity",
+        "backing-service"
+      ],
+      "source": {
+        "chapter": "11",
+        "excerpt": "resists the urge to use different backing services between development and production"
+      }
+    },
+    {
+      "text": "Lightweight local services are less compelling than they once were.",
+      "concepts": [
+        "dev-prod-parity"
+      ],
+      "source": {
+        "chapter": "11",
+        "excerpt": "Lightweight local services are less compelling than they once were."
+      }
+    }
+  ],
+  "misconceptions": [
+    {
+      "text": "Believing adapters make it safe to use different backing services in dev and prod: tiny incompatibilities still cause code that passed tests to fail in production.",
+      "concepts": [
+        "backing-service-adapter",
+        "dev-prod-parity"
+      ],
+      "source": {
+        "chapter": "11",
+        "excerpt": "even when adapters theoretically abstract away any differences in backing services."
+      }
+    },
+    {
+      "text": "Using a lightweight backing service locally (e.g. SQLite) and a robust one in production (e.g. PostgreSQL).",
+      "concepts": [
+        "dev-prod-parity"
+      ],
+      "source": {
+        "chapter": "11",
+        "excerpt": "Developers sometimes find great appeal in using a lightweight backing service in their local environments"
+      }
+    },
+    {
+      "text": "Assuming production-like local services are too costly to run; modern packaging and virtualization make the cost low compared to the benefit.",
+      "concepts": [
+        "dev-prod-parity"
+      ],
+      "source": {
+        "chapter": "11",
+        "excerpt": "are not difficult to install and run thanks to modern packaging systems"
+      }
+    },
+    {
+      "text": "Separating code authors from deployers (developers write, ops deploy).",
+      "concepts": [
+        "personnel-gap"
+      ],
+      "source": {
+        "chapter": "11",
+        "excerpt": "Developers write code, ops engineers deploy it."
+      }
+    }
+  ],
+  "actionable_practices": [
+    {
+      "text": "Shrink the time gap: deploy code hours or minutes after writing it.",
+      "concepts": [
+        "time-gap",
+        "continuous-deployment"
+      ],
+      "source": {
+        "chapter": "11",
+        "excerpt": "Make the time gap small"
+      }
+    },
+    {
+      "text": "Shrink the personnel gap: developers who wrote code take part in deploying it and watching its behavior in production.",
+      "concepts": [
+        "personnel-gap"
+      ],
+      "source": {
+        "chapter": "11",
+        "excerpt": "developers who wrote code are closely involved in deploying it and watching its behavior in production."
+      }
+    },
+    {
+      "text": "Shrink the tools gap: keep development and production as similar as possible.",
+      "concepts": [
+        "tools-gap"
+      ],
+      "source": {
+        "chapter": "11",
+        "excerpt": "Make the tools gap small: keep development and production as similar as possible."
+      }
+    },
+    {
+      "text": "Use the same type and version of each backing service in every deploy (dev, staging, production), e.g. by running them locally via packaging tools or Docker/Vagrant.",
+      "concepts": [
+        "dev-prod-parity",
+        "backing-service"
+      ],
+      "source": {
+        "chapter": "11",
+        "excerpt": "should be using the same type and version of each of the backing services."
+      }
+    }
+  ]
+}

@@ -15,17 +15,22 @@ description: Biến một cuốn sách (PDF/EPUB/TXT/MD) thành khóa học HTML
 - `slug` = tên file sách dạng kebab-case, không dấu.
 - Thư mục làm việc: `work/<slug>/`. Đầu ra: `courses/<slug>/`.
 - Trạng thái: `work/<slug>/state.json` dạng `{"stages": {"ingest": "done", ...}}`. Bỏ qua trạm đã `done` trừ khi có `--from`.
+- Mỗi subagent chạy song song dùng thư mục nháp riêng (`work/<slug>/tmp/<agent>-<batch>/`) để không ghi đè script của nhau.
 - Mọi JSON phải hợp lệ theo `schemas/*.schema.json`; chạy `python scripts/validate.py <file>` sau mỗi trạm.
 
 ## Các trạm
 1. **ingest**: `python scripts/ingest.py <book> work/<slug>` → `chapters/NN.md`, `meta.json`.
 2. **analyze**: với mỗi chương, gọi subagent `book-analyst` (song song, tối đa 5 cùng lúc) → `analysis/NN.json`.
-3. **synthesize**: gọi `book-analyst` ở chế độ tổng hợp → `concept-graph.json`, `big-ideas.md`.
-4. **curriculum**: gọi `curriculum-designer` → `curriculum.json` (thứ tự tô-pô theo `prerequisite`).
+   Trước khi gọi, đọc nhanh mục lục (`meta.json`) và lập danh sách ~10–30 **concept id chuẩn** (kebab-case tiếng Anh) cho cả sách; truyền danh sách này cho mọi agent để các chương dùng chung id.
+3. **synthesize**: gọi `book-analyst` ở chế độ tổng hợp → `concept-graph.json`, `big-ideas.md`. Sau đó chạy `python scripts/graph.py levels work/<slug>`: điền tầng kim tự tháp cho mỗi khái niệm; nếu báo chu trình, gọi lại agent để gỡ cạnh sai.
+4. **curriculum**: gọi `curriculum-designer` → `curriculum.json`. Sau đó chạy `python scripts/graph.py check work/<slug>`; lỗi nào cũng phải sửa (gửi lại danh sách lỗi cho agent) trước khi sang trạm 5.
 5. **lessons**: với mỗi module, gọi `lesson-builder` (song song) → `lessons/MM.json`.
 6. **review**: gọi `quality-reviewer` cho mỗi bài; bài bị trả về được sửa bởi `lesson-builder`, tối đa 2 vòng. Ghi `review/MM.md`.
 7. **build**: `python scripts/build_site.py work/<slug> courses/<slug>`.
 8. Báo người dùng đường dẫn `courses/<slug>/index.html`, số module, tổng thời lượng, và những cảnh báo reviewer còn lại.
 
+## Cài đặt
+`pip install -r requirements.txt` (một lần).
+
 ## Trạng thái hiện tại
-Bản khung (bước 1). Script và schema được xây ở bước 2–3 của kế hoạch.
+Trạm 1–4 chạy được (bước 2). Trạm 5–7 (runtime, lesson, review, build) xây ở bước 3.

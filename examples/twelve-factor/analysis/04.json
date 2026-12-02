@@ -1,0 +1,358 @@
+{
+  "chapter": "04",
+  "title": "III. Config",
+  "summary": "Config is everything likely to vary between deploys: backing service handles, credentials, per-deploy values. Twelve-factor requires strict separation of config from code; litmus test: could the codebase be open-sourced now without leaking credentials? Internal app config that does not vary is not config. Constants in code violate the rule; untracked config files are better but flawed. Config belongs in environment variables, managed as granular, orthogonal controls per deploy rather than grouped into named environments.",
+  "key_ideas": [
+    {
+      "idea": "Config is everything likely to vary between deploys (staging, production, developer environments).",
+      "source": {
+        "chapter": "04",
+        "excerpt": "An app's config is everything that is likely to vary between deploys"
+      }
+    },
+    {
+      "idea": "Twelve-factor requires strict separation of config from code: config varies across deploys, code does not.",
+      "source": {
+        "chapter": "04",
+        "excerpt": "Config varies substantially across deploys, code does not."
+      }
+    },
+    {
+      "idea": "Litmus test: the codebase could be made open source at any moment without compromising credentials.",
+      "source": {
+        "chapter": "04",
+        "excerpt": "whether the codebase could be made open source at any moment, without compromising any credentials"
+      }
+    },
+    {
+      "idea": "Internal application config that does not vary between deploys (e.g., Rails routes, Spring wiring) is not config and belongs in code.",
+      "source": {
+        "chapter": "04",
+        "excerpt": "This type of config does not vary between deploys, and so is best done in the code."
+      }
+    },
+    {
+      "idea": "Untracked config files improve on constants but are easily checked in by mistake, scattered, and language/framework-specific.",
+      "source": {
+        "chapter": "04",
+        "excerpt": "it's easy to mistakenly check in a config file to the repo"
+      }
+    },
+    {
+      "idea": "Config is stored in environment variables: easy to change per deploy, unlikely to be committed, and language- and OS-agnostic.",
+      "source": {
+        "chapter": "04",
+        "excerpt": "they are a language- and OS-agnostic standard"
+      }
+    },
+    {
+      "idea": "Env vars are granular, orthogonal controls managed independently per deploy, never grouped into named environments; this scales smoothly.",
+      "source": {
+        "chapter": "04",
+        "excerpt": "They are never grouped together as \"environments\", but instead are independently managed for each deploy."
+      }
+    }
+  ],
+  "concepts": [
+    {
+      "id": "config",
+      "name": {
+        "en": "Config",
+        "vi": "Config (cấu hình)"
+      },
+      "definition": "Everything likely to vary between deploys: resource handles to backing services, credentials to external services, and per-deploy values like the canonical hostname.",
+      "prerequisites": [
+        "deploy"
+      ],
+      "source": {
+        "chapter": "04",
+        "excerpt": "An app's config is everything that is likely to vary between deploys"
+      }
+    },
+    {
+      "id": "config-code-separation",
+      "name": {
+        "en": "Strict separation of config from code",
+        "vi": "Tách bạch tuyệt đối config khỏi code"
+      },
+      "definition": "The twelve-factor requirement that config never be stored in code (e.g., as constants), because config varies across deploys and code does not.",
+      "prerequisites": [
+        "config",
+        "codebase"
+      ],
+      "source": {
+        "chapter": "04",
+        "excerpt": "This is a violation of twelve-factor, which requires strict separation of config from code."
+      }
+    },
+    {
+      "id": "open-source-litmus-test",
+      "name": {
+        "en": "Open-source litmus test",
+        "vi": "Phép thử open-source (litmus test)"
+      },
+      "definition": "A check that all config is factored out of code: the codebase could be open-sourced at any moment without compromising credentials.",
+      "prerequisites": [
+        "config-code-separation"
+      ],
+      "source": {
+        "chapter": "04",
+        "excerpt": "A litmus test for whether an app has all config correctly factored out of the code"
+      }
+    },
+    {
+      "id": "internal-application-config",
+      "name": {
+        "en": "Internal application config",
+        "vi": "Cấu hình nội bộ ứng dụng (internal application config)"
+      },
+      "definition": "Config that does not vary between deploys, such as Rails routes or Spring module wiring; not 'config' in the twelve-factor sense and best kept in code.",
+      "prerequisites": [
+        "config"
+      ],
+      "source": {
+        "chapter": "04",
+        "excerpt": "this definition of \"config\" does not include internal application config"
+      }
+    },
+    {
+      "id": "environment-variable",
+      "name": {
+        "en": "Environment variable (env var)",
+        "vi": "Environment variable (biến môi trường, env var)"
+      },
+      "definition": "The twelve-factor mechanism for storing config: easy to change per deploy without code changes, rarely committed accidentally, and language- and OS-agnostic.",
+      "prerequisites": [
+        "config"
+      ],
+      "source": {
+        "chapter": "04",
+        "excerpt": "The twelve-factor app stores config in environment variables"
+      }
+    },
+    {
+      "id": "config-grouping",
+      "name": {
+        "en": "Config grouping into named environments",
+        "vi": "Gom config thành các \"environment\" đặt tên"
+      },
+      "definition": "Batching config into named groups after specific deploys (development, test, production); an approach that does not scale and leads to a combinatorial explosion.",
+      "prerequisites": [
+        "config",
+        "deploy"
+      ],
+      "source": {
+        "chapter": "04",
+        "excerpt": "Sometimes apps batch config into named groups (often called \"environments\") named after specific deploys"
+      }
+    },
+    {
+      "id": "backing-service",
+      "name": {
+        "en": "Backing service",
+        "vi": "Backing service (dịch vụ hỗ trợ)"
+      },
+      "definition": "Services such as the database or Memcached whose resource handles are part of an app's config.",
+      "prerequisites": [],
+      "source": {
+        "chapter": "04",
+        "excerpt": "Resource handles to the database, Memcached, and other"
+      }
+    }
+  ],
+  "models_frameworks": [
+    {
+      "text": "Spectrum of config storage: constants in code (violation) -> untracked config files (improvement with weaknesses) -> environment variables (twelve-factor).",
+      "concepts": [
+        "config-code-separation",
+        "environment-variable"
+      ],
+      "source": {
+        "chapter": "04",
+        "excerpt": "This is a huge improvement over using constants which are checked into the code repo, but still has weaknesses"
+      }
+    },
+    {
+      "text": "Granular, orthogonal env vars managed independently per deploy vs grouped named environments.",
+      "concepts": [
+        "environment-variable",
+        "config-grouping"
+      ],
+      "source": {
+        "chapter": "04",
+        "excerpt": "In a twelve-factor app, env vars are granular controls, each fully orthogonal to other env vars."
+      }
+    },
+    {
+      "text": "Open-source litmus test for verifying config is fully separated from code.",
+      "concepts": [
+        "open-source-litmus-test"
+      ],
+      "source": {
+        "chapter": "04",
+        "excerpt": "whether the codebase could be made open source at any moment, without compromising any credentials"
+      }
+    }
+  ],
+  "examples": [
+    {
+      "text": "Config includes resource handles to the database and Memcached, credentials to Amazon S3 or Twitter, and the deploy's canonical hostname.",
+      "concepts": [
+        "config",
+        "backing-service"
+      ],
+      "source": {
+        "chapter": "04",
+        "excerpt": "Credentials to external services such as Amazon S3 or Twitter"
+      }
+    },
+    {
+      "text": "Rails config/routes.rb and Spring module wiring are internal application config, not twelve-factor config.",
+      "concepts": [
+        "internal-application-config"
+      ],
+      "source": {
+        "chapter": "04",
+        "excerpt": "such as `config/routes.rb` in Rails"
+      }
+    },
+    {
+      "text": "Rails config/database.yml is an example of a config file not checked into revision control.",
+      "concepts": [
+        "config"
+      ],
+      "source": {
+        "chapter": "04",
+        "excerpt": "such as `config/database.yml` in Rails"
+      }
+    },
+    {
+      "text": "Java System Properties are a language-specific config mechanism, unlike env vars.",
+      "concepts": [
+        "environment-variable"
+      ],
+      "source": {
+        "chapter": "04",
+        "excerpt": "or other config mechanisms such as Java System Properties"
+      }
+    },
+    {
+      "text": "Rails' development, test and production environments, later joined by staging, qa and joes-staging, show how named environments explode.",
+      "concepts": [
+        "config-grouping"
+      ],
+      "source": {
+        "chapter": "04",
+        "excerpt": "developers may add their own special environments like `joes-staging`"
+      }
+    }
+  ],
+  "quotes": [
+    {
+      "text": "Store config in the environment",
+      "concepts": [
+        "environment-variable"
+      ],
+      "source": {
+        "chapter": "04",
+        "excerpt": "Store config in the environment"
+      }
+    },
+    {
+      "text": "Config varies substantially across deploys, code does not.",
+      "concepts": [
+        "config-code-separation"
+      ],
+      "source": {
+        "chapter": "04",
+        "excerpt": "Config varies substantially across deploys, code does not."
+      }
+    }
+  ],
+  "misconceptions": [
+    {
+      "text": "Storing config as constants in the code violates twelve-factor.",
+      "concepts": [
+        "config-code-separation"
+      ],
+      "source": {
+        "chapter": "04",
+        "excerpt": "Apps sometimes store config as constants in the code."
+      }
+    },
+    {
+      "text": "Untracked config files seem sufficient but are easy to check in by mistake, scattered in different places and formats, and language/framework-specific.",
+      "concepts": [
+        "config"
+      ],
+      "source": {
+        "chapter": "04",
+        "excerpt": "there is a tendency for config files to be scattered about in different places and different formats"
+      }
+    },
+    {
+      "text": "Grouping config into named environments (development, test, production) does not scale and causes a combinatorial explosion that makes deploys brittle.",
+      "concepts": [
+        "config-grouping"
+      ],
+      "source": {
+        "chapter": "04",
+        "excerpt": "resulting in a combinatorial explosion of config which makes managing deploys of the app very brittle"
+      }
+    },
+    {
+      "text": "Treating internal application config (routes, module wiring) as deploy config; it does not vary between deploys and belongs in code.",
+      "concepts": [
+        "internal-application-config"
+      ],
+      "source": {
+        "chapter": "04",
+        "excerpt": "This type of config does not vary between deploys, and so is best done in the code."
+      }
+    }
+  ],
+  "actionable_practices": [
+    {
+      "text": "Store config (backing service handles, credentials, per-deploy values) in environment variables.",
+      "concepts": [
+        "environment-variable",
+        "config"
+      ],
+      "source": {
+        "chapter": "04",
+        "excerpt": "The twelve-factor app stores config in environment variables"
+      }
+    },
+    {
+      "text": "Apply the open-source litmus test to check that no credentials live in the codebase.",
+      "concepts": [
+        "open-source-litmus-test"
+      ],
+      "source": {
+        "chapter": "04",
+        "excerpt": "whether the codebase could be made open source at any moment, without compromising any credentials"
+      }
+    },
+    {
+      "text": "Keep internal application config that does not vary between deploys in code.",
+      "concepts": [
+        "internal-application-config"
+      ],
+      "source": {
+        "chapter": "04",
+        "excerpt": "This type of config does not vary between deploys, and so is best done in the code."
+      }
+    },
+    {
+      "text": "Manage each env var independently per deploy instead of grouping them into named environments.",
+      "concepts": [
+        "environment-variable",
+        "config-grouping"
+      ],
+      "source": {
+        "chapter": "04",
+        "excerpt": "They are never grouped together as \"environments\", but instead are independently managed for each deploy."
+      }
+    }
+  ]
+}

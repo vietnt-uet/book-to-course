@@ -1,0 +1,311 @@
+{
+  "chapter": "10",
+  "title": "IX. Disposability",
+  "summary": "Factor IX: maximize robustness with fast startup and graceful shutdown. Processes are disposable: they can be started or stopped at a moment's notice, enabling elastic scaling, rapid deploys and robust production. Startup should take seconds. On SIGTERM, web processes stop listening and finish current requests; workers return the current job to the queue, which requires reentrant jobs. Processes must also survive sudden death, ideally via a robust queueing backend; crash-only design is the logical conclusion.",
+  "key_ideas": [
+    {
+      "idea": "Twelve-factor processes are disposable: they can be started or stopped at a moment's notice, enabling fast elastic scaling, rapid deploys of code or config changes, and robust production deploys.",
+      "source": {
+        "chapter": "10",
+        "excerpt": "meaning they can be started or stopped at a moment's notice."
+      }
+    },
+    {
+      "idea": "Processes should minimize startup time, ideally a few seconds until ready, giving agility for releases and scaling and letting the process manager move processes easily.",
+      "source": {
+        "chapter": "10",
+        "excerpt": "Ideally, a process takes a few seconds from the time the launch command is executed until the process is up and ready to receive requests or jobs."
+      }
+    },
+    {
+      "idea": "On SIGTERM a web process stops listening on its port, lets current requests finish, then exits; this assumes short HTTP requests or reconnecting long-polling clients.",
+      "source": {
+        "chapter": "10",
+        "excerpt": "graceful shutdown is achieved by ceasing to listen on the service port (thereby refusing any new requests), allowing any current requests to finish, and then exiting."
+      }
+    },
+    {
+      "idea": "A worker shuts down gracefully by returning its current job to the work queue, which implies all jobs are reentrant.",
+      "source": {
+        "chapter": "10",
+        "excerpt": "For a worker process, graceful shutdown is achieved by returning the current job to the work queue."
+      }
+    },
+    {
+      "idea": "Processes must also be robust against sudden death (e.g. hardware failure); the app is architected to handle unexpected, non-graceful terminations.",
+      "source": {
+        "chapter": "10",
+        "excerpt": "a twelve-factor app is architected to handle unexpected, non-graceful terminations."
+      }
+    }
+  ],
+  "concepts": [
+    {
+      "id": "disposability",
+      "name": {
+        "en": "Disposability",
+        "vi": "Tính dùng-xong-bỏ (disposability)"
+      },
+      "definition": "The property that a process can be started or stopped at a moment's notice, achieved through fast startup, graceful shutdown and robustness against sudden death.",
+      "prerequisites": [
+        "stateless-process",
+        "process-manager"
+      ],
+      "source": {
+        "chapter": "10",
+        "excerpt": "are *disposable*, meaning they can be started or stopped at a moment's notice."
+      }
+    },
+    {
+      "id": "fast-startup",
+      "name": {
+        "en": "Fast startup",
+        "vi": "Khởi động nhanh (fast startup)"
+      },
+      "definition": "Minimizing the time from executing the launch command until the process is ready to receive requests or jobs, ideally a few seconds.",
+      "prerequisites": [
+        "disposability"
+      ],
+      "source": {
+        "chapter": "10",
+        "excerpt": "Processes should strive to **minimize startup time**."
+      }
+    },
+    {
+      "id": "graceful-shutdown",
+      "name": {
+        "en": "Graceful shutdown",
+        "vi": "Tắt êm (graceful shutdown)"
+      },
+      "definition": "Handling the SIGTERM signal from the process manager by finishing in-flight work cleanly: a web process stops listening and lets current requests finish; a worker returns its current job to the queue (or releases its lock).",
+      "prerequisites": [
+        "disposability",
+        "process-type"
+      ],
+      "source": {
+        "chapter": "10",
+        "excerpt": "shut down gracefully when they receive a"
+      }
+    },
+    {
+      "id": "reentrant-job",
+      "name": {
+        "en": "Reentrant job",
+        "vi": "Job có thể chạy lại (reentrant job)"
+      },
+      "definition": "A job that can safely be returned to the queue and run again, typically achieved by wrapping results in a transaction or making the operation idempotent.",
+      "prerequisites": [
+        "idempotency"
+      ],
+      "source": {
+        "chapter": "10",
+        "excerpt": "Implicit in this model is that all jobs are"
+      }
+    },
+    {
+      "id": "idempotency",
+      "name": {
+        "en": "Idempotency",
+        "vi": "Tính lũy đẳng (idempotency)"
+      },
+      "definition": "Making an operation produce the same result when executed more than once, one way to make jobs reentrant.",
+      "prerequisites": [],
+      "source": {
+        "chapter": "10",
+        "excerpt": "which typically is achieved by wrapping the results in a transaction, or making the operation"
+      }
+    },
+    {
+      "id": "crash-only-design",
+      "name": {
+        "en": "Crash-only design",
+        "vi": "Thiết kế crash-only (crash-only design)"
+      },
+      "definition": "Designing the app to handle unexpected, non-graceful termination (sudden death), taken to its logical conclusion; supported by queueing backends that return jobs when clients disconnect or time out.",
+      "prerequisites": [
+        "graceful-shutdown",
+        "reentrant-job"
+      ],
+      "source": {
+        "chapter": "10",
+        "excerpt": "takes this concept to its"
+      }
+    }
+  ],
+  "models_frameworks": [
+    {
+      "text": "Three pillars of disposability: minimize startup time, shut down gracefully on SIGTERM, and be robust against sudden death.",
+      "concepts": [
+        "disposability",
+        "fast-startup",
+        "graceful-shutdown",
+        "crash-only-design"
+      ],
+      "source": {
+        "chapter": "10",
+        "excerpt": "Processes should also be **robust against sudden death**"
+      }
+    },
+    {
+      "text": "Graceful shutdown differs by process type: web processes stop accepting new requests and drain current ones; worker processes return the current job to the queue.",
+      "concepts": [
+        "graceful-shutdown",
+        "process-type"
+      ],
+      "source": {
+        "chapter": "10",
+        "excerpt": "For a web process, graceful shutdown is achieved by"
+      }
+    }
+  ],
+  "examples": [
+    {
+      "text": "On RabbitMQ, a worker shutting down can send a NACK to return its job.",
+      "concepts": [
+        "graceful-shutdown"
+      ],
+      "source": {
+        "chapter": "10",
+        "excerpt": "on [RabbitMQ](http://www.rabbitmq.com/) the worker can send a"
+      }
+    },
+    {
+      "text": "On Beanstalkd, the job is returned to the queue automatically whenever a worker disconnects, making it a recommended robust queueing backend.",
+      "concepts": [
+        "graceful-shutdown",
+        "crash-only-design"
+      ],
+      "source": {
+        "chapter": "10",
+        "excerpt": "the job is returned to the queue automatically whenever a worker disconnects."
+      }
+    },
+    {
+      "text": "Lock-based systems such as Delayed Job must release their lock on the job record.",
+      "concepts": [
+        "graceful-shutdown"
+      ],
+      "source": {
+        "chapter": "10",
+        "excerpt": "need to be sure to release their lock on the job record."
+      }
+    },
+    {
+      "text": "Long-polling clients should seamlessly attempt to reconnect when the connection is lost.",
+      "concepts": [
+        "graceful-shutdown"
+      ],
+      "source": {
+        "chapter": "10",
+        "excerpt": "the client should seamlessly attempt to reconnect when the connection is lost."
+      }
+    }
+  ],
+  "quotes": [
+    {
+      "text": "Maximize robustness with fast startup and graceful shutdown",
+      "concepts": [
+        "disposability"
+      ],
+      "source": {
+        "chapter": "10",
+        "excerpt": "Maximize robustness with fast startup and graceful shutdown"
+      }
+    },
+    {
+      "text": "A twelve-factor app is architected to handle unexpected, non-graceful terminations.",
+      "concepts": [
+        "crash-only-design"
+      ],
+      "source": {
+        "chapter": "10",
+        "excerpt": "a twelve-factor app is architected to handle unexpected, non-graceful terminations."
+      }
+    }
+  ],
+  "misconceptions": [
+    {
+      "text": "Assuming shutdowns are always graceful: sudden death from hardware failure is less common than SIGTERM but can still happen.",
+      "concepts": [
+        "crash-only-design"
+      ],
+      "source": {
+        "chapter": "10",
+        "excerpt": "While this is a much less common occurrence than a graceful shutdown with `SIGTERM`, it can still happen."
+      }
+    },
+    {
+      "text": "Long HTTP requests break the graceful-shutdown model, which assumes requests take no more than a few seconds.",
+      "concepts": [
+        "graceful-shutdown"
+      ],
+      "source": {
+        "chapter": "10",
+        "excerpt": "Implicit in this model is that HTTP requests are short (no more than a few seconds)"
+      }
+    },
+    {
+      "text": "Non-reentrant jobs: returning a job to the queue only works if running it again is safe.",
+      "concepts": [
+        "reentrant-job"
+      ],
+      "source": {
+        "chapter": "10",
+        "excerpt": "Implicit in this model is that all jobs are"
+      }
+    }
+  ],
+  "actionable_practices": [
+    {
+      "text": "Keep process startup to a few seconds from launch command to ready.",
+      "concepts": [
+        "fast-startup"
+      ],
+      "source": {
+        "chapter": "10",
+        "excerpt": "Ideally, a process takes a few seconds"
+      }
+    },
+    {
+      "text": "Handle SIGTERM in web processes: stop listening on the port, finish current requests, then exit.",
+      "concepts": [
+        "graceful-shutdown"
+      ],
+      "source": {
+        "chapter": "10",
+        "excerpt": "ceasing to listen on the service port (thereby refusing any new requests), allowing any current requests to finish, and then exiting."
+      }
+    },
+    {
+      "text": "Handle SIGTERM in workers by returning the current job to the queue (e.g. NACK on RabbitMQ) or releasing job locks.",
+      "concepts": [
+        "graceful-shutdown"
+      ],
+      "source": {
+        "chapter": "10",
+        "excerpt": "graceful shutdown is achieved by returning the current job to the work queue."
+      }
+    },
+    {
+      "text": "Make jobs reentrant by wrapping results in a transaction or making operations idempotent.",
+      "concepts": [
+        "reentrant-job",
+        "idempotency"
+      ],
+      "source": {
+        "chapter": "10",
+        "excerpt": "which typically is achieved by wrapping the results in a transaction"
+      }
+    },
+    {
+      "text": "Use a robust queueing backend that returns jobs to the queue when clients disconnect or time out.",
+      "concepts": [
+        "crash-only-design"
+      ],
+      "source": {
+        "chapter": "10",
+        "excerpt": "A recommended approach is use of a robust queueing backend, such as Beanstalkd, that returns jobs to the queue when clients disconnect or time out."
+      }
+    }
+  ]
+}

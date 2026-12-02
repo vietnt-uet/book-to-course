@@ -15,6 +15,6 @@
 
 ## Tiến độ xây dựng
 - [x] Bước 1: kiến trúc, hồ sơ người học, khung skill/agent
-- [ ] Bước 2: ingest, analyze, synthesize, curriculum + schema
+- [x] Bước 2: ingest, analyze, synthesize, curriculum + schema ([ví dụ](examples/twelve-factor/))
 - [ ] Bước 3: runtime tương tác, lesson, review, build site
 - [ ] Bước 4: chạy với sách thật, vòng feedback

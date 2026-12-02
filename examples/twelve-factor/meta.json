@@ -1,0 +1,85 @@
+{
+  "title": "twelve-factor",
+  "source": "books/twelve-factor",
+  "format": "dir",
+  "chapters": [
+    {
+      "id": "01",
+      "title": "Introduction",
+      "words": 320,
+      "file": "chapters/01.md"
+    },
+    {
+      "id": "02",
+      "title": "I. Codebase",
+      "words": 274,
+      "file": "chapters/02.md"
+    },
+    {
+      "id": "03",
+      "title": "II. Dependencies",
+      "words": 353,
+      "file": "chapters/03.md"
+    },
+    {
+      "id": "04",
+      "title": "III. Config",
+      "words": 454,
+      "file": "chapters/04.md"
+    },
+    {
+      "id": "05",
+      "title": "IV. Backing services",
+      "words": 343,
+      "file": "chapters/05.md"
+    },
+    {
+      "id": "06",
+      "title": "V. Build, release, run",
+      "words": 385,
+      "file": "chapters/06.md"
+    },
+    {
+      "id": "07",
+      "title": "VI. Processes",
+      "words": 337,
+      "file": "chapters/07.md"
+    },
+    {
+      "id": "08",
+      "title": "VII. Port binding",
+      "words": 258,
+      "file": "chapters/08.md"
+    },
+    {
+      "id": "09",
+      "title": "VIII. Concurrency",
+      "words": 335,
+      "file": "chapters/09.md"
+    },
+    {
+      "id": "10",
+      "title": "IX. Disposability",
+      "words": 355,
+      "file": "chapters/10.md"
+    },
+    {
+      "id": "11",
+      "title": "X. Dev/prod parity",
+      "words": 569,
+      "file": "chapters/11.md"
+    },
+    {
+      "id": "12",
+      "title": "XI. Logs",
+      "words": 324,
+      "file": "chapters/12.md"
+    },
+    {
+      "id": "13",
+      "title": "XII. Admin processes",
+      "words": 300,
+      "file": "chapters/13.md"
+    }
+  ]
+}
